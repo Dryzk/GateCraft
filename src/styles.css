@@ -735,6 +735,33 @@ select {
   padding: 6px 8px;
 }
 
+.field-input-stack {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+}
+
+.inline-input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inline-input em {
+  color: #64708a;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 800;
+}
+
+.input-error {
+  color: #dc2626;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.35;
+  text-align: right;
+}
+
 .field select {
   width: 132px;
   background: #ffffff;
@@ -767,6 +794,16 @@ select {
   border: 1px solid #cbd4e1;
   border-radius: 6px;
   padding: 6px 8px;
+}
+
+.signal-config .field {
+  align-items: start;
+  border-bottom: 0;
+  padding: 0;
+}
+
+.signal-config .field input {
+  width: 84px;
 }
 
 .clock-controls {

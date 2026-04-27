@@ -1,22 +1,33 @@
 import { Handle, Node, NodeProps, Position } from "@xyflow/react";
-import { CircuitNode as CircuitNodeModel, gateLabels, inputCountForGate, outputCountForGate } from "../types";
+import {
+  CircuitNode as CircuitNodeModel,
+  componentLabels,
+  formatBitVector,
+  getPortsForNode,
+  isLogicGate,
+} from "../types";
 
 type CircuitNodeData = CircuitNodeModel & {
-  inputValues: Record<string, boolean>;
-  outputValues: Record<string, boolean>;
+  inputValues: Record<string, boolean[]>;
+  outputValues: Record<string, boolean[]>;
   hasError: boolean;
+  pendingWireTarget?: boolean;
+  getPendingInputCompatibility?: (nodeId: string, portId: string) => "compatible" | "blocked" | "idle";
+  onInputPortClick?: (nodeId: string, portId: string) => void;
 } & Record<string, unknown>;
 
 type CircuitFlowNode = Node<CircuitNodeData, "circuit">;
 
-const bit = (value: boolean | undefined) => (value ? "1" : "0");
-
 const inputTop = (index: number, count: number) => {
-  if (count === 1) return 79;
-  return 64 + index * 30;
+  if (count === 1) return 80;
+  if (count === 2) return 64 + index * 30;
+  return 52 + index * 24;
 };
 
-const signalTop = (index: number) => 54 + index * 30;
+const outputTop = (index: number, count: number) => {
+  if (count === 1) return 80;
+  return 64 + index * 30;
+};
 
 function GateShape({ type }: { type: CircuitNodeModel["type"] }) {
   if (type === "AND" || type === "NAND") {
@@ -57,62 +68,65 @@ function GateShape({ type }: { type: CircuitNodeModel["type"] }) {
   return null;
 }
 
-export function CircuitNode({ data, selected }: NodeProps<CircuitFlowNode>) {
-  const node = data;
-  const inputCount = inputCountForGate(node.type);
-  const outputCount = outputCountForGate(node);
-  const inputIndexes = Array.from({ length: inputCount }, (_, index) => index);
-  const outputIndexes = Array.from({ length: outputCount }, (_, index) => index);
-  const isSignal = node.type === "SIGNAL";
-  const nodeStyle = isSignal ? { minHeight: `${78 + outputCount * 30}px` } : undefined;
-
-  if (isSignal) {
+function NodeBody({ node }: { node: CircuitNodeData }) {
+  if (isLogicGate(node.type)) {
     return (
-      <div className={`circuit-node signal-node ${selected ? "selected" : ""} ${node.hasError ? "error" : ""}`} style={nodeStyle}>
-        <div className="symbol-label">{gateLabels[node.type]}</div>
-        <div className="signal-terminal">
-          {outputIndexes.map((index) => (
-            <div className="signal-row" key={`out-${index}`} style={{ top: `${signalTop(index) - 12}px` }}>
-              <span className={`bit-chip ${node.outputValues[`out-${index}`] ? "on" : ""}`}>
-                {bit(node.outputValues[`out-${index}`])}
-              </span>
-              <span className="terminal-line" />
-              <Handle
-                className="port-handle output"
-                id={`out-${index}`}
-                type="source"
-                position={Position.Right}
-                style={{ top: "12px" }}
-              />
-            </div>
-          ))}
-        </div>
+      <div className="gate-canvas">
+        <GateShape type={node.type} />
       </div>
     );
   }
 
+  if (node.type === "SIGNAL") return <div className="block-symbol signal-symbol">SRC</div>;
+  if (node.type === "CLOCK") return <div className="block-symbol clock-symbol">CLK</div>;
+  if (node.type === "DFF") return <div className="block-symbol seq-symbol">DFF</div>;
+  if (node.type === "REGISTER") return <div className="block-symbol seq-symbol">REG</div>;
+  return null;
+}
+
+export function CircuitNode({ data, selected }: NodeProps<CircuitFlowNode>) {
+  const node = data;
+  const ports = getPortsForNode(node);
+  const inputs = ports.filter((port) => port.direction === "input");
+  const outputs = ports.filter((port) => port.direction === "output");
+  const tall = Math.max(inputs.length, outputs.length) > 2;
+  const bodyClass = isLogicGate(node.type) ? "gate-node" : "block-node";
+
   return (
-    <div className={`circuit-node gate-node ${selected ? "selected" : ""} ${node.hasError ? "error" : ""}`}>
-      <div className="symbol-label">{gateLabels[node.type]}</div>
-      <div className="gate-canvas">
-        <GateShape type={node.type} />
-      </div>
-      {inputIndexes.map((index) => (
-        <div className="pin-value input-value" key={`in-${index}`} style={{ top: `${inputTop(index, inputCount) - 11}px` }}>
-          {bit(node.inputValues[`in-${index}`])}
-          <Handle
-            className="port-handle input"
-            id={`in-${index}`}
-            type="target"
-            position={Position.Left}
-            style={{ top: "11px" }}
-          />
+    <div className={`circuit-node ${bodyClass} ${tall ? "tall-node" : ""} ${selected ? "selected" : ""} ${node.hasError ? "error" : ""}`}>
+      <div className="symbol-label">{componentLabels[node.type]}</div>
+      <NodeBody node={node} />
+      {inputs.map((port, index) => {
+        const compatibility = node.getPendingInputCompatibility?.(node.id, port.id) ?? "idle";
+        return (
+          <div
+            className={`pin-value input-value pending-${compatibility}`}
+            key={port.id}
+            onClick={(event) => {
+              event.stopPropagation();
+              node.onInputPortClick?.(node.id, port.id);
+            }}
+            style={{ top: `${inputTop(index, inputs.length) - 11}px` }}
+          >
+            <Handle className="port-handle input" id={port.id} type="target" position={Position.Left} style={{ top: "11px" }} />
+            <div className="pin-meta">
+              <span className="pin-label">{port.label}</span>
+              <strong>{formatBitVector(node.inputValues[port.id], port.width)}</strong>
+              {port.width > 1 ? <em>{port.width}</em> : null}
+            </div>
+          </div>
+        );
+      })}
+      {outputs.map((port, index) => (
+        <div className="pin-value output-value" key={port.id} style={{ top: `${outputTop(index, outputs.length) - 11}px` }}>
+          <Handle className="port-handle output" id={port.id} type="source" position={Position.Right} style={{ top: "11px" }} />
+          <div className="pin-meta">
+            <strong>{formatBitVector(node.outputValues[port.id], port.width)}</strong>
+            <span className="pin-label">{port.label}</span>
+            {port.width > 1 ? <em>{port.width}</em> : null}
+          </div>
         </div>
       ))}
-      <div className="pin-value output-value" style={{ top: "68px" }}>
-        {bit(node.outputValues["out-0"])}
-        <Handle className="port-handle output" id="out-0" type="source" position={Position.Right} style={{ top: "11px" }} />
-      </div>
     </div>
   );
 }

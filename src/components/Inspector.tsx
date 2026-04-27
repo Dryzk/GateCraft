@@ -79,6 +79,7 @@ const componentHelp: Record<ComponentType, ComponentHelp> = {
   COMPARATOR: { summary: "比较器，同时输出无符号和有符号比较结果。", ports: { "in-0": "输入 A。", "in-1": "输入 B。", eq: "相等。", ltu: "无符号小于。", gtu: "无符号大于。", lts: "有符号小于。", gts: "有符号大于。" } },
   TRI_BUFFER: { summary: "三态缓冲器。EN=1 透传，EN=0 输出 Z。", ports: { "in-0": "数据输入 A。", en: "使能输入。", "out-0": "三态输出 Y。" } },
   BUS: { summary: "共享总线节点，解析多路三态驱动，冲突时输出 X。", ports: { "out-0": "总线解析输出。" } },
+  POINT: { summary: "中转点，不改变信号，只把输入原样传到输出，用于整理连线和扇出。", ports: { "in-0": "输入信号。", "out-0": "原样输出输入信号。" } },
 };
 
 function validateIntegerText(text: string, min: number, max: number) {
@@ -247,14 +248,7 @@ export function Inspector({
 
         {node.type === "CLOCK" ? (
           <>
-            <TextNumberInput
-              label="周期"
-              min={100}
-              max={60000}
-              suffix="ms"
-              value={node.config?.periodMs ?? 1000}
-              onValidChange={(periodMs) => onNodeConfigChange(node.id, { ...node.config, periodMs })}
-            />
+            <TextNumberInput label="周期" min={100} max={60000} suffix="ms" value={node.config?.periodMs ?? 1000} onValidChange={(periodMs) => onNodeConfigChange(node.id, { ...node.config, periodMs })} />
             <div className="field">
               <span>当前电平</span>
               <strong>{clockOutput ? "1" : "0"}</strong>
@@ -271,24 +265,12 @@ export function Inspector({
         ) : null}
 
         {node.type === "DFF" || node.type === "REGISTER" || isArithmeticUnit(node.type as ComponentType) || isBusUnit(node.type as ComponentType) ? (
-          <TextNumberInput
-            label="位宽"
-            min={1}
-            max={32}
-            value={getNodeWidth(node)}
-            onValidChange={(width) => onNodeConfigChange(node.id, { ...node.config, width, state: normalizeVector(node.config?.state, width) })}
-          />
+          <TextNumberInput label="位宽" min={1} max={32} value={getNodeWidth(node)} onValidChange={(width) => onNodeConfigChange(node.id, { ...node.config, width, state: normalizeVector(node.config?.state, width) })} />
         ) : null}
 
         {node.type === "BUS" ? (
           <>
-            <TextNumberInput
-              label="驱动端口数"
-              min={1}
-              max={8}
-              value={node.config?.driverCount ?? 4}
-              onValidChange={(driverCount) => onNodeConfigChange(node.id, { ...node.config, driverCount })}
-            />
+            <TextNumberInput label="驱动端口数" min={1} max={8} value={node.config?.driverCount ?? 4} onValidChange={(driverCount) => onNodeConfigChange(node.id, { ...node.config, driverCount })} />
             <div className="field">
               <span>总线值</span>
               <strong>{formatBitVector(values.outputs["out-0"], getNodeWidth(node))}</strong>

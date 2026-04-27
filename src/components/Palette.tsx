@@ -46,8 +46,9 @@ const groups: { title: string; items: { type: ComponentType; description: string
     ],
   },
   {
-    title: "总线",
+    title: "总线 / 连接",
     items: [
+      { type: "POINT", description: "中转点" },
       { type: "BUS", description: "共享总线" },
       { type: "TRI_BUFFER", description: "三态缓冲" },
     ],
@@ -62,6 +63,14 @@ const groups: { title: string; items: { type: ComponentType; description: string
 ];
 
 function PartIcon({ type }: { type: ComponentType }) {
+  if (type === "POINT") {
+    return (
+      <svg viewBox="0 0 42 28" aria-hidden="true">
+        <path d="M4 14 H16 M26 14 H38" />
+        <circle cx="21" cy="14" r="5" />
+      </svg>
+    );
+  }
   if (type === "CLOCK") {
     return (
       <svg viewBox="0 0 42 28" aria-hidden="true">

@@ -9,6 +9,8 @@ const nodes: CircuitNode[] = [
   { id: "not", type: "NOT", position: { x: 300, y: 0 } },
   { id: "tri", type: "TRI_BUFFER", position: { x: 400, y: 0 }, config: { width: 4 } },
   { id: "bus", type: "BUS", position: { x: 500, y: 0 }, config: { width: 4, driverCount: 2 } },
+  { id: "point", type: "POINT", position: { x: 600, y: 0 }, config: { width: 4 } },
+  { id: "point1", type: "POINT", position: { x: 700, y: 0 }, config: { width: 1 } },
 ];
 
 describe("checkConnection", () => {
@@ -65,5 +67,17 @@ describe("checkConnection", () => {
       ok: true,
       width: 4,
     });
+  });
+
+  it("allows POINT as an equal-width pass-through and rejects mismatched widths", () => {
+    expect(checkConnection({ source: "sig", sourceHandle: "out-0", target: "point", targetHandle: "in-0" }, [], nodes)).toEqual({
+      ok: true,
+      width: 4,
+    });
+    expect(checkConnection({ source: "point", sourceHandle: "out-0", target: "reg", targetHandle: "in-0" }, [], nodes)).toEqual({
+      ok: true,
+      width: 4,
+    });
+    expect(checkConnection({ source: "sig", sourceHandle: "out-0", target: "point1", targetHandle: "in-0" }, [], nodes).ok).toBe(false);
   });
 });

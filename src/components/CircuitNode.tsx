@@ -149,6 +149,7 @@ function NodeBody({ node }: { node: CircuitNodeData }) {
 
   if (node.type === "BUS") return <div className="bus-symbol">{formatBitVector(node.outputValues["out-0"], node.config?.width ?? 8)}</div>;
   if (node.type === "TRI_BUFFER") return <div className="tri-symbol">TRI</div>;
+  if (node.type === "POINT") return <div className="point-symbol" />;
   if (node.type === "SIGNAL") return <div className="block-symbol signal-symbol">SRC</div>;
   if (node.type === "CLOCK") return <div className="block-symbol clock-symbol">CLK</div>;
   if (node.type === "DFF") return <div className="block-symbol seq-symbol">DFF</div>;
@@ -173,12 +174,13 @@ export function CircuitNode({ data, selected }: NodeProps<CircuitFlowNode>) {
   const inputSide = sideForPort("input", node.rotation ?? 0);
   const outputSide = sideForPort("output", node.rotation ?? 0);
   const hasVerticalPorts = inputSide === "top" || inputSide === "bottom" || outputSide === "top" || outputSide === "bottom";
-  const baseWidth = isArithmeticUnit(node.type) || isBusUnit(node.type) ? WIDE_NODE_WIDTH : NODE_WIDTH;
-  const baseHeight = isArithmeticUnit(node.type) || isBusUnit(node.type) ? 176 : BASE_NODE_HEIGHT;
+  const isPoint = node.type === "POINT";
+  const baseWidth = isPoint ? 76 : isArithmeticUnit(node.type) || isBusUnit(node.type) ? WIDE_NODE_WIDTH : NODE_WIDTH;
+  const baseHeight = isPoint ? 76 : isArithmeticUnit(node.type) || isBusUnit(node.type) ? 176 : BASE_NODE_HEIGHT;
   const nodeWidth = hasVerticalPorts ? Math.max(baseWidth, nodeHeightForPorts(maxPortCount)) : baseWidth;
   const nodeHeight = hasVerticalPorts ? baseHeight : nodeHeightForPorts(maxPortCount);
   const tall = maxPortCount > 2;
-  const bodyClass = isLogicGate(node.type) ? "gate-node" : isArithmeticUnit(node.type) || isBusUnit(node.type) ? "arithmetic-node" : "block-node";
+  const bodyClass = isPoint ? "point-node" : isLogicGate(node.type) ? "gate-node" : isArithmeticUnit(node.type) || isBusUnit(node.type) ? "arithmetic-node" : "block-node";
   const rotation = node.rotation ?? 0;
 
   useEffect(() => {

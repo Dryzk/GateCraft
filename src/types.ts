@@ -27,7 +27,8 @@ export type ComponentType =
   | "SHIFTER"
   | "COMPARATOR"
   | "TRI_BUFFER"
-  | "BUS";
+  | "BUS"
+  | "POINT";
 
 export type GateType = ComponentType;
 
@@ -138,6 +139,7 @@ export const componentLabels: Record<ComponentType, string> = {
   COMPARATOR: "Comparator",
   TRI_BUFFER: "Tri-State Buffer",
   BUS: "Bus",
+  POINT: "Point",
 };
 
 export const gateLabels = componentLabels;
@@ -195,7 +197,7 @@ export const arithmeticTypes: ComponentType[] = [
 
 export const isArithmeticUnit = (type: ComponentType) => arithmeticTypes.includes(type);
 
-export const busTypes: ComponentType[] = ["TRI_BUFFER", "BUS"];
+export const busTypes: ComponentType[] = ["TRI_BUFFER", "BUS", "POINT"];
 
 export const isBusUnit = (type: ComponentType) => busTypes.includes(type);
 
@@ -318,6 +320,11 @@ export const getPortsForNode = (node: CircuitNode): PortDefinition[] => {
         { id: "in-0", label: "A", direction: "input", width },
         { id: "en", label: "EN", direction: "input", width: 1 },
         { id: "out-0", label: "Y", direction: "output", width },
+      ];
+    case "POINT":
+      return [
+        { id: "in-0", label: "I", direction: "input", width },
+        { id: "out-0", label: "O", direction: "output", width },
       ];
     case "BUS":
       return [

@@ -86,6 +86,45 @@ describe("simulateCircuit", () => {
     expect(result.nodeValues.reg.inputs["in-0"]).toEqual(lv("1011"));
   });
 
+  it("passes one-bit and multi-bit values through POINT", () => {
+    const point1: CircuitNode = { id: "point", type: "POINT", position: { x: 50, y: 0 }, config: { width: 1 } };
+    const notGate: CircuitNode = { id: "not", type: "NOT", position: { x: 100, y: 0 } };
+    const oneBit = simulateCircuit(
+      [signal([[true]]), point1, notGate],
+      [
+        { id: "to-point", fromNodeId: "sig", fromPortId: "out-0", toNodeId: "point", toPortId: "in-0", width: 1 },
+        { id: "to-not", fromNodeId: "point", fromPortId: "out-0", toNodeId: "not", toPortId: "in-0", width: 1 },
+      ],
+      { nowMs: 0 },
+    );
+    expect(oneBit.nodeValues.point.outputs["out-0"]).toEqual(["1"]);
+    expect(oneBit.nodeValues.not.inputs["in-0"]).toEqual(["1"]);
+
+    const point4: CircuitNode = { id: "point", type: "POINT", position: { x: 50, y: 0 }, config: { width: 4 } };
+    const reg: CircuitNode = { id: "reg", type: "REGISTER", position: { x: 100, y: 0 }, config: { width: 4, state: lv("0000") } };
+    const multiBit = simulateCircuit(
+      [signal([[true, false, true, true]]), point4, reg],
+      [
+        { id: "to-point", fromNodeId: "sig", fromPortId: "out-0", toNodeId: "point", toPortId: "in-0", width: 4 },
+        { id: "to-reg", fromNodeId: "point", fromPortId: "out-0", toNodeId: "reg", toPortId: "in-0", width: 4 },
+      ],
+      { nowMs: 0 },
+    );
+    expect(multiBit.nodeValues.point.outputs["out-0"]).toEqual(lv("1011"));
+    expect(multiBit.nodeValues.reg.inputs["in-0"]).toEqual(lv("1011"));
+  });
+
+  it("passes Z and X through POINT", () => {
+    const source: CircuitNode = { id: "sig", type: "SIGNAL", position: { x: 0, y: 0 }, config: { outputs: [{ id: "out-0", width: 4, value: lv("10ZX") }] } };
+    const point: CircuitNode = { id: "point", type: "POINT", position: { x: 50, y: 0 }, config: { width: 4 } };
+    const result = simulateCircuit(
+      [source, point],
+      [{ id: "to-point", fromNodeId: "sig", fromPortId: "out-0", toNodeId: "point", toPortId: "in-0", width: 4 }],
+      { nowMs: 0 },
+    );
+    expect(result.nodeValues.point.outputs["out-0"]).toEqual(lv("10ZX"));
+  });
+
   it("extracts one bit with a derived wire", () => {
     const notGate: CircuitNode = { id: "not", type: "NOT", position: { x: 100, y: 0 } };
     const result = simulateCircuit(

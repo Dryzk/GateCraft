@@ -412,8 +412,13 @@ select {
 
 .gate-node,
 .block-node,
-.arithmetic-node {
+.arithmetic-node,
+.point-node {
   padding-top: 28px;
+}
+
+.point-node {
+  border-radius: 999px;
 }
 
 .tall-node {
@@ -510,6 +515,18 @@ select {
   text-align: center;
   overflow-wrap: anywhere;
   padding: 4px;
+}
+
+.point-symbol {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 20px;
+  height: 20px;
+  border: 3px solid #263149;
+  border-radius: 999px;
+  background: #ffffff;
+  transform: translate(-50%, -50%);
 }
 
 .tri-symbol {

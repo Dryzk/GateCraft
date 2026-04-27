@@ -338,6 +338,12 @@ const evaluateNode = (
     return;
   }
 
+  if (node.type === "POINT") {
+    const width = getNodeWidth(node);
+    nodeValues[node.id].outputs["out-0"] = normalizeLogicVector(nodeValues[node.id].inputs["in-0"], width);
+    return;
+  }
+
   const arithmeticOutputs = evaluateArithmeticNode(node, nodeValues[node.id].inputs);
   if (Object.keys(arithmeticOutputs).length > 0) {
     Object.entries(arithmeticOutputs).forEach(([portId, value]) => {

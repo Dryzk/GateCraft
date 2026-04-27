@@ -96,6 +96,7 @@ function defaultConfigFor(type: ComponentType): CircuitNodeModel["config"] {
   if (type === "DFF" || type === "REGISTER") return { width: 1, state: [false] };
   if (type === "BUS") return { width: 8, driverCount: 4 };
   if (type === "TRI_BUFFER") return { width: 8 };
+  if (type === "POINT") return { width: 1 };
   if (type === "SHIFTER") return { width: 8, shiftMode: "LSL" };
   if (
     [

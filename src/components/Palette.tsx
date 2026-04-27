@@ -29,6 +29,28 @@ const groups: { title: string; items: { type: ComponentType; description: string
     ],
   },
   {
+    title: "算术单元",
+    items: [
+      { type: "ADDER", description: "多位加法器" },
+      { type: "SUBTRACTOR", description: "多位减法器" },
+      { type: "NEGATOR", description: "二补码取负" },
+      { type: "BITWISE_NOT", description: "按位取反" },
+      { type: "BITWISE_AND", description: "按位与" },
+      { type: "BITWISE_OR", description: "按位或" },
+      { type: "BITWISE_XOR", description: "按位异或" },
+      { type: "BITWISE_XNOR", description: "按位同或" },
+      { type: "SHIFTER", description: "多模式移位器" },
+      { type: "COMPARATOR", description: "有符号/无符号比较" },
+    ],
+  },
+  {
+    title: "总线",
+    items: [
+      { type: "BUS", description: "共享三态总线" },
+      { type: "TRI_BUFFER", description: "三态缓冲器" },
+    ],
+  },
+  {
     title: "时序元件",
     items: [
       { type: "DFF", description: "上升沿采样" },
@@ -53,11 +75,62 @@ function PartIcon({ type }: { type: ComponentType }) {
       </svg>
     );
   }
+  if (type === "BUS") {
+    return (
+      <svg viewBox="0 0 42 28" aria-hidden="true">
+        <path d="M6 9 H36 M6 14 H36 M6 19 H36" />
+        <path d="M12 5 V23 M30 5 V23" />
+      </svg>
+    );
+  }
+  if (type === "TRI_BUFFER") {
+    return (
+      <svg viewBox="0 0 42 28" aria-hidden="true">
+        <path d="M5 14 H12 M12 6 L12 22 L29 14 Z M29 14 H38 M20 23 V27" />
+        <circle cx="20" cy="23" r="2" />
+      </svg>
+    );
+  }
   if (type === "DFF" || type === "REGISTER") {
     return (
       <svg viewBox="0 0 42 28" aria-hidden="true">
         <rect x="8" y="5" width="26" height="18" rx="2" />
         <path d="M8 12 H2 M8 18 H2 M34 14 H40 M8 18 L13 21 L8 24" />
+      </svg>
+    );
+  }
+  if (type === "ADDER" || type === "SUBTRACTOR") {
+    return (
+      <svg viewBox="0 0 42 28" aria-hidden="true">
+        <path d="M6 6 H26 L36 14 L26 22 H6 L12 14 Z" />
+        <path d="M14 14 H24 M19 9 V19" />
+        {type === "SUBTRACTOR" ? <path d="M27 14 H33" /> : null}
+      </svg>
+    );
+  }
+  if (type === "SHIFTER") {
+    return (
+      <svg viewBox="0 0 42 28" aria-hidden="true">
+        <rect x="7" y="6" width="28" height="16" rx="2" />
+        <path d="M12 14 H28 M24 10 L29 14 L24 18" />
+      </svg>
+    );
+  }
+  if (type === "COMPARATOR") {
+    return (
+      <svg viewBox="0 0 42 28" aria-hidden="true">
+        <rect x="7" y="6" width="28" height="16" rx="2" />
+        <path d="M15 10 L10 14 L15 18 M27 10 L32 14 L27 18 M18 11 H24 M18 17 H24" />
+      </svg>
+    );
+  }
+  if (type.startsWith("BITWISE") || type === "NEGATOR") {
+    return (
+      <svg viewBox="0 0 42 28" aria-hidden="true">
+        <rect x="7" y="6" width="28" height="16" rx="2" />
+        <path d="M12 14 H30" />
+        {type === "NEGATOR" ? <path d="M21 9 V19" /> : null}
+        {type === "BITWISE_XOR" || type === "BITWISE_XNOR" ? <path d="M14 10 L28 18 M28 10 L14 18" /> : null}
       </svg>
     );
   }

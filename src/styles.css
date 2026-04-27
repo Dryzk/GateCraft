@@ -18,7 +18,8 @@ body,
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
 }
 
@@ -200,6 +201,11 @@ input {
   font-weight: 900;
 }
 
+.branch-error {
+  background: #fff1f1;
+  color: #b91c1c;
+}
+
 .canvas-warning {
   position: absolute;
   top: 14px;
@@ -346,8 +352,14 @@ input {
   padding-top: 28px;
 }
 
+.arithmetic-node {
+  width: 220px;
+  height: 176px;
+  padding-top: 28px;
+}
+
 .tall-node {
-  height: 160px;
+  height: 190px;
 }
 
 .symbol-label {
@@ -398,6 +410,57 @@ input {
   top: 52px;
   left: 56px;
   border-radius: 999px;
+}
+
+.alu-symbol {
+  position: absolute;
+  top: 60px;
+  left: 62px;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 68px;
+  border: 3px solid #263149;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #263149;
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.alu-wedge {
+  clip-path: polygon(0 0, 72% 0, 100% 50%, 72% 100%, 0 100%, 18% 50%);
+  border-radius: 0;
+  font-size: 28px;
+}
+
+.bus-symbol,
+.tri-symbol {
+  position: absolute;
+  top: 62px;
+  left: 48px;
+  display: grid;
+  place-items: center;
+  width: 124px;
+  height: 58px;
+  border: 3px solid #263149;
+  border-radius: 7px;
+  background: repeating-linear-gradient(0deg, #ffffff 0 8px, #edf4ff 8px 13px);
+  color: #263149;
+  font-size: 13px;
+  font-weight: 900;
+  text-align: center;
+  overflow-wrap: anywhere;
+  padding: 4px;
+}
+
+.tri-symbol {
+  width: 96px;
+  left: 62px;
+  clip-path: polygon(0 0, 76% 50%, 0 100%);
+  border-radius: 0;
+  background: #ffffff;
+  font-size: 16px;
 }
 
 .gate-svg {
@@ -564,11 +627,17 @@ input {
   text-align: right;
 }
 
-.field input {
+.field input,
+.field select {
   width: 76px;
   border: 1px solid #cbd4e1;
   border-radius: 6px;
   padding: 6px 8px;
+}
+
+.field select {
+  width: 132px;
+  background: #ffffff;
 }
 
 .signal-config-list {
@@ -634,13 +703,62 @@ input {
   color: #1d4ed8;
 }
 
-.pending-blocked {
+.pending-blocked,
+.pending-wrong-direction {
   cursor: not-allowed;
   opacity: 0.38;
 }
 
+.pending-wrong-direction .pin-meta {
+  background: #fff1f1;
+  color: #b91c1c;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12);
+}
+
 .compact {
   padding: 8px 0;
+}
+
+.help-panel {
+  margin-top: 22px;
+  border-top: 1px solid #edf0f6;
+  padding-top: 14px;
+}
+
+.help-panel h3 {
+  margin-top: 0;
+}
+
+.help-panel p {
+  margin: 0 0 14px;
+  color: #566176;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.port-help-list {
+  display: grid;
+  gap: 8px;
+}
+
+.port-help-item {
+  display: grid;
+  gap: 4px;
+  border: 1px solid #edf0f6;
+  border-radius: 8px;
+  background: #f8fafc;
+  padding: 8px 10px;
+}
+
+.port-help-item strong {
+  color: #263149;
+  font-size: 13px;
+}
+
+.port-help-item span {
+  color: #64708a;
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .switch-list {

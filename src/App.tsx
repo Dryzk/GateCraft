@@ -27,7 +27,7 @@ import { simulateCircuit } from "./simulation";
 import {
   PendingWireBranch,
   getBranchTargetWidth,
-  getPendingInputCompatibility as getBranchInputCompatibility,
+  getPendingPortCompatibility as getBranchPortCompatibility,
 } from "./wireBranch";
 import {
   CircuitNode as CircuitNodeModel,
@@ -81,6 +81,24 @@ function defaultConfigFor(type: ComponentType): CircuitNodeModel["config"] {
   if (type === "SIGNAL") return { outputs: [defaultSignalOutput()] };
   if (type === "CLOCK") return { periodMs: 1000 };
   if (type === "DFF" || type === "REGISTER") return { width: 1, state: [false] };
+  if (type === "BUS") return { width: 8, driverCount: 4 };
+  if (type === "TRI_BUFFER") return { width: 8 };
+  if (type === "SHIFTER") return { width: 8, shiftMode: "LSL" };
+  if (
+    [
+      "ADDER",
+      "SUBTRACTOR",
+      "NEGATOR",
+      "BITWISE_NOT",
+      "BITWISE_AND",
+      "BITWISE_OR",
+      "BITWISE_XOR",
+      "BITWISE_XNOR",
+      "COMPARATOR",
+    ].includes(type)
+  ) {
+    return { width: 8 };
+  }
   return undefined;
 }
 
@@ -185,6 +203,7 @@ function FlowEditor() {
   const [sequentialState, setSequentialState] = useState<SequentialState>({});
   const [clockMemory, setClockMemory] = useState<ClockMemory>({});
   const [pendingWireBranch, setPendingWireBranch] = useState<PendingWireBranch | undefined>();
+  const [branchNotice, setBranchNotice] = useState<string | undefined>();
   const [contextMenu, setContextMenu] = useState<ContextMenuState | undefined>();
   const historyRef = useRef<EditorSnapshot[]>([]);
   const clipboardRef = useRef<EditorClipboard | undefined>(undefined);
@@ -259,8 +278,14 @@ function FlowEditor() {
     });
   }, [simulation.clockValues, simulation.nextSequentialState]);
 
-  const errorNodeIds = useMemo(() => new Set(simulation.errors.cycleNodeIds), [simulation.errors.cycleNodeIds]);
-  const errorEdgeIds = useMemo(() => new Set(simulation.errors.cycleWireIds), [simulation.errors.cycleWireIds]);
+  const errorNodeIds = useMemo(
+    () => new Set([...simulation.errors.cycleNodeIds, ...(simulation.errors.conflictNodeIds ?? [])]),
+    [simulation.errors.conflictNodeIds, simulation.errors.cycleNodeIds],
+  );
+  const errorEdgeIds = useMemo(
+    () => new Set([...simulation.errors.cycleWireIds, ...(simulation.errors.conflictWireIds ?? [])]),
+    [simulation.errors.conflictWireIds, simulation.errors.cycleWireIds],
+  );
   const selectedNodes = nodes.filter((node) => node.selected);
   const selectedEdges = edges.filter((edge) => edge.selected);
   const selectedNode = selectedNodes.length === 1 ? selectedNodes[0] : undefined;
@@ -321,11 +346,18 @@ function FlowEditor() {
       if (!pendingWireBranch) return;
       const targetNode = circuitNodes.find((node) => node.id === targetNodeId);
       const targetPort = targetNode ? getPort(targetNode, targetPortId) : undefined;
-      const targetWidth = pendingWireBranch.bitIndex === undefined ? pendingWireBranch.edge.data?.width ?? 1 : 1;
+      const targetWidth = getBranchTargetWidth(pendingWireBranch);
+      const compatibility = getBranchPortCompatibility(pendingWireBranch, circuitNodes, edges, targetNodeId, targetPortId);
 
-      if (!targetPort || targetPort.direction !== "input" || targetPort.width !== targetWidth) return;
-      const inputTaken = edges.some((edge) => edge.target === targetNodeId && edge.targetHandle === targetPortId);
-      if (inputTaken) return;
+      if (compatibility === "wrong-direction") {
+        setBranchNotice("分叉线应接到输入端口，输出端口不能作为目标");
+        return;
+      }
+
+      if (compatibility !== "compatible" || !targetPort) {
+        setBranchNotice(targetPort?.direction === "input" ? "这个输入端口位宽不匹配，或已经连接了其他线" : "这个端口不能作为分叉目标");
+        return;
+      }
 
       pushHistory();
       setEdges((currentEdges) => [
@@ -345,12 +377,13 @@ function FlowEditor() {
         },
       ]);
       setPendingWireBranch(undefined);
+      setBranchNotice(undefined);
     },
     [circuitNodes, edges, pendingWireBranch, pushHistory, setEdges],
   );
-  const getPendingInputCompatibility = useCallback(
+  const getPendingPortCompatibility = useCallback(
     (nodeId: string, portId: string) => {
-      return getBranchInputCompatibility(pendingWireBranch, circuitNodes, edges, nodeId, portId);
+      return getBranchPortCompatibility(pendingWireBranch, circuitNodes, edges, nodeId, portId);
     },
     [circuitNodes, edges, pendingWireBranch],
   );
@@ -407,11 +440,11 @@ function FlowEditor() {
           outputValues: simulation.nodeValues[node.id]?.outputs ?? {},
           hasError: errorNodeIds.has(node.id),
           pendingWireTarget: Boolean(pendingWireBranch),
-          getPendingInputCompatibility,
-          onInputPortClick: completePendingWireBranch,
+          getPendingPortCompatibility,
+          onPortClick: completePendingWireBranch,
         },
       })),
-    [completePendingWireBranch, errorNodeIds, getPendingInputCompatibility, nodes, pendingWireBranch, simulation.nodeValues],
+    [completePendingWireBranch, errorNodeIds, getPendingPortCompatibility, nodes, pendingWireBranch, simulation.nodeValues],
   );
 
   const renderedEdges: CircuitEdge[] = useMemo(
@@ -419,7 +452,9 @@ function FlowEditor() {
       edges.map((edge) => {
         const value = simulation.wireValues[edge.id];
         const width = edge.data?.width ?? value?.length ?? 1;
-        const isHigh = value?.some(Boolean) ?? false;
+        const hasHigh = value?.includes("1") ?? false;
+        const hasUnknown = value?.some((bit) => bit === "X") ?? false;
+        const isHighZ = value?.every((bit) => bit === "Z") ?? false;
         const isError = errorEdgeIds.has(edge.id);
         return {
           ...edge,
@@ -433,11 +468,11 @@ function FlowEditor() {
             onBendChange: onEdgeBendChange,
           },
           style: {
-            stroke: isError ? "#ef4444" : isHigh ? "#13a66b" : "#8b95a7",
+            stroke: isError || hasUnknown ? "#ef4444" : isHighZ ? "#9fb3c8" : hasHigh ? "#13a66b" : "#8b95a7",
             strokeWidth: width > 1 ? 4.5 : 2.4,
           },
           labelStyle: {
-            fill: isError ? "#b91c1c" : isHigh ? "#0f7a4f" : "#566176",
+            fill: isError || hasUnknown ? "#b91c1c" : isHighZ ? "#64748b" : hasHigh ? "#0f7a4f" : "#566176",
             fontWeight: 800,
           },
         };
@@ -576,6 +611,7 @@ function FlowEditor() {
 
   const onStartWireBranch = useCallback((edge: Edge, bitIndex?: number) => {
     setPendingWireBranch({ edge: edge as CircuitEdge, bitIndex });
+    setBranchNotice(undefined);
   }, []);
 
   const copySelection = useCallback(() => {
@@ -720,9 +756,18 @@ function FlowEditor() {
           {pendingWireBranch ? (
             <>
               <span className="branch-status">
-                {pendingWireBranch.bitIndex === undefined ? "正在从该线分叉" : `正在接出 bit ${pendingWireBranch.bitIndex}`}
+                {pendingWireBranch.bitIndex === undefined
+                  ? "正在从该线接出，请点击目标输入端口"
+                  : `正在接出 bit ${pendingWireBranch.bitIndex}，请点击 1 位输入端口`}
               </span>
-              <button type="button" onClick={() => setPendingWireBranch(undefined)}>
+              {branchNotice ? <span className="branch-status branch-error">{branchNotice}</span> : null}
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingWireBranch(undefined);
+                  setBranchNotice(undefined);
+                }}
+              >
                 取消线分叉
               </button>
             </>

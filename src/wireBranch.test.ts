@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getPendingInputCompatibility } from "./wireBranch";
+import { getPendingPortCompatibility } from "./wireBranch";
 import { CircuitNode } from "./types";
 
 const nodes: CircuitNode[] = [
@@ -18,17 +18,21 @@ const edge = {
 
 describe("getPendingInputCompatibility", () => {
   it("marks same-width branch targets as compatible", () => {
-    expect(getPendingInputCompatibility({ edge }, nodes, [], "reg", "in-0")).toBe("compatible");
+    expect(getPendingPortCompatibility({ edge }, nodes, [], "reg", "in-0")).toBe("compatible");
   });
 
   it("marks bit branches as compatible with 1-bit inputs", () => {
-    expect(getPendingInputCompatibility({ edge, bitIndex: 3 }, nodes, [], "and", "in-0")).toBe("compatible");
+    expect(getPendingPortCompatibility({ edge, bitIndex: 3 }, nodes, [], "and", "in-0")).toBe("compatible");
+  });
+
+  it("marks output ports as wrong direction", () => {
+    expect(getPendingPortCompatibility({ edge, bitIndex: 3 }, nodes, [], "and", "out-0")).toBe("wrong-direction");
   });
 
   it("blocks width mismatches and occupied inputs", () => {
-    expect(getPendingInputCompatibility({ edge }, nodes, [], "and", "in-0")).toBe("blocked");
+    expect(getPendingPortCompatibility({ edge }, nodes, [], "and", "in-0")).toBe("blocked");
     expect(
-      getPendingInputCompatibility(
+      getPendingPortCompatibility(
         { edge, bitIndex: 3 },
         nodes,
         [{ id: "taken", source: "x", sourceHandle: "out-0", target: "and", targetHandle: "in-0" }],

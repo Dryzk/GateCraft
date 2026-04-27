@@ -7,6 +7,8 @@ const nodes: CircuitNode[] = [
   { id: "reg", type: "REGISTER", position: { x: 100, y: 0 }, config: { width: 4, state: [false, false, false, false] } },
   { id: "gate", type: "AND", position: { x: 200, y: 0 } },
   { id: "not", type: "NOT", position: { x: 300, y: 0 } },
+  { id: "tri", type: "TRI_BUFFER", position: { x: 400, y: 0 }, config: { width: 4 } },
+  { id: "bus", type: "BUS", position: { x: 500, y: 0 }, config: { width: 4, driverCount: 2 } },
 ];
 
 describe("checkConnection", () => {
@@ -52,5 +54,16 @@ describe("checkConnection", () => {
         { gateDelayEnabled: true },
       ).ok,
     ).toBe(false);
+  });
+
+  it("allows tri-state drivers into bus inputs and bus output to receivers", () => {
+    expect(checkConnection({ source: "tri", sourceHandle: "out-0", target: "bus", targetHandle: "d-0" }, [], nodes)).toEqual({
+      ok: true,
+      width: 4,
+    });
+    expect(checkConnection({ source: "bus", sourceHandle: "out-0", target: "reg", targetHandle: "in-0" }, [], nodes)).toEqual({
+      ok: true,
+      width: 4,
+    });
   });
 });

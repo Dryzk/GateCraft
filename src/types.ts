@@ -1,4 +1,8 @@
-export type BitVector = boolean[];
+export type LogicBit = "0" | "1" | "Z" | "X";
+export type LogicInputBit = LogicBit | boolean;
+export type LogicVector = LogicBit[];
+export type LogicInputVector = LogicInputBit[];
+export type BitVector = LogicVector;
 
 export type ComponentType =
   | "SIGNAL"
@@ -9,7 +13,19 @@ export type ComponentType =
   | "NOR"
   | "NOT"
   | "DFF"
-  | "REGISTER";
+  | "REGISTER"
+  | "ADDER"
+  | "SUBTRACTOR"
+  | "NEGATOR"
+  | "BITWISE_NOT"
+  | "BITWISE_AND"
+  | "BITWISE_OR"
+  | "BITWISE_XOR"
+  | "BITWISE_XNOR"
+  | "SHIFTER"
+  | "COMPARATOR"
+  | "TRI_BUFFER"
+  | "BUS";
 
 export type GateType = ComponentType;
 
@@ -25,14 +41,18 @@ export type PortDefinition = {
 export type SignalOutputConfig = {
   id: string;
   width: number;
-  value: BitVector;
+  value: LogicInputVector;
 };
+
+export type ShiftMode = "LSL" | "LSR" | "ASR" | "ROL" | "ROR";
 
 export type CircuitNodeConfig = {
   outputs?: SignalOutputConfig[];
   periodMs?: number;
   width?: number;
-  state?: BitVector;
+  state?: LogicInputVector;
+  shiftMode?: ShiftMode;
+  driverCount?: number;
 };
 
 export type CircuitNode = {
@@ -58,12 +78,12 @@ export type PortValues = Record<string, BitVector>;
 export type NodeValues = Record<
   string,
   {
-    inputs: PortValues;
-    outputs: PortValues;
+    inputs: Record<string, LogicVector>;
+    outputs: Record<string, LogicVector>;
   }
 >;
 
-export type SequentialState = Record<string, BitVector>;
+export type SequentialState = Record<string, LogicInputVector>;
 export type ClockMemory = Record<string, boolean>;
 
 export type SimulationOptions = {
@@ -79,9 +99,12 @@ export type SimulationResult = {
   errors: {
     cycleNodeIds: string[];
     cycleWireIds: string[];
+    conflictNodeIds?: string[];
+    conflictWireIds?: string[];
+    conflictBits?: Record<string, number[]>;
     message?: string;
   };
-  nextSequentialState: SequentialState;
+  nextSequentialState: Record<string, LogicVector>;
   clockValues: ClockMemory;
 };
 
@@ -95,25 +118,49 @@ export const componentLabels: Record<ComponentType, string> = {
   NOT: "NOT",
   DFF: "DFF",
   REGISTER: "Register",
+  ADDER: "Adder",
+  SUBTRACTOR: "Subtractor",
+  NEGATOR: "Negator",
+  BITWISE_NOT: "Bitwise NOT",
+  BITWISE_AND: "Bitwise AND",
+  BITWISE_OR: "Bitwise OR",
+  BITWISE_XOR: "Bitwise XOR",
+  BITWISE_XNOR: "Bitwise XNOR",
+  SHIFTER: "Shifter",
+  COMPARATOR: "Comparator",
+  TRI_BUFFER: "Tri-State Buffer",
+  BUS: "Bus",
 };
 
 export const gateLabels = componentLabels;
 
-export const vectorOf = (width: number, value = false): BitVector => Array.from({ length: Math.max(1, width) }, () => value);
+export const toLogicBit = (value: LogicInputBit | undefined): LogicBit => {
+  if (value === true) return "1";
+  if (value === false || value === undefined) return "0";
+  return value;
+};
 
-export const normalizeVector = (value: BitVector | undefined, width: number): BitVector => {
+export const vectorOf = (width: number, value: LogicInputBit = false): LogicVector => Array.from({ length: Math.max(1, width) }, () => toLogicBit(value));
+
+export const zVectorOf = (width: number): LogicVector => Array.from({ length: Math.max(1, width) }, () => "Z");
+
+export const xVectorOf = (width: number): LogicVector => Array.from({ length: Math.max(1, width) }, () => "X");
+
+export const normalizeLogicVector = (value: LogicInputVector | undefined, width: number): LogicVector => {
   const safeWidth = Math.max(1, width);
-  return Array.from({ length: safeWidth }, (_, index) => value?.[index] ?? false);
+  return Array.from({ length: safeWidth }, (_, index) => toLogicBit(value?.[index]));
 };
 
-export const bitVectorToBinary = (value: BitVector | undefined, width?: number) => {
-  const normalized = normalizeVector(value, width ?? value?.length ?? 1);
-  return normalized.map((bit) => (bit ? "1" : "0")).join("");
+export const normalizeVector = normalizeLogicVector;
+
+export const bitVectorToBinary = (value: LogicInputVector | undefined, width?: number) => {
+  const normalized = normalizeLogicVector(value, width ?? value?.length ?? 1);
+  return normalized.join("");
 };
 
-export const formatBitVector = (value: BitVector | undefined, width?: number) => {
-  const normalized = normalizeVector(value, width ?? value?.length ?? 1);
-  if (normalized.length === 1) return normalized[0] ? "1" : "0";
+export const formatBitVector = (value: LogicInputVector | undefined, width?: number) => {
+  const normalized = normalizeLogicVector(value, width ?? value?.length ?? 1);
+  if (normalized.length === 1) return normalized[0];
   return `${normalized.length}'b${bitVectorToBinary(normalized)}`;
 };
 
@@ -125,7 +172,30 @@ export const defaultSignalOutput = (id = "out-0"): SignalOutputConfig => ({
 
 export const isLogicGate = (type: ComponentType) => ["AND", "OR", "NAND", "NOR", "NOT"].includes(type);
 
+export const arithmeticTypes: ComponentType[] = [
+  "ADDER",
+  "SUBTRACTOR",
+  "NEGATOR",
+  "BITWISE_NOT",
+  "BITWISE_AND",
+  "BITWISE_OR",
+  "BITWISE_XOR",
+  "BITWISE_XNOR",
+  "SHIFTER",
+  "COMPARATOR",
+];
+
+export const isArithmeticUnit = (type: ComponentType) => arithmeticTypes.includes(type);
+
+export const busTypes: ComponentType[] = ["TRI_BUFFER", "BUS"];
+
+export const isBusUnit = (type: ComponentType) => busTypes.includes(type);
+
 export const getNodeWidth = (node: CircuitNode) => Math.max(1, node.config?.width ?? 1);
+
+export const getShiftAmountWidth = (width: number) => Math.max(1, Math.ceil(Math.log2(Math.max(1, width))));
+
+export const getBusDriverCount = (node: CircuitNode) => Math.max(1, Math.min(8, node.config?.driverCount ?? 4));
 
 export const getSignalOutputs = (node: CircuitNode) => {
   if (node.type !== "SIGNAL") return [];
@@ -165,6 +235,89 @@ export const getPortsForNode = (node: CircuitNode): PortDefinition[] => {
         { id: "in-0", label: "D", direction: "input", width },
         { id: "clk", label: "CLK", direction: "input", width: 1 },
         { id: "out-0", label: "Q", direction: "output", width },
+      ];
+    case "ADDER":
+      return [
+        { id: "in-0", label: "A", direction: "input", width },
+        { id: "in-1", label: "B", direction: "input", width },
+        { id: "cin", label: "Cin", direction: "input", width: 1 },
+        { id: "out-0", label: "Y", direction: "output", width },
+        { id: "cout", label: "Cout", direction: "output", width: 1 },
+        { id: "z", label: "Z", direction: "output", width: 1 },
+        { id: "n", label: "N", direction: "output", width: 1 },
+        { id: "v", label: "V", direction: "output", width: 1 },
+      ];
+    case "SUBTRACTOR":
+      return [
+        { id: "in-0", label: "A", direction: "input", width },
+        { id: "in-1", label: "B", direction: "input", width },
+        { id: "bin", label: "Bin", direction: "input", width: 1 },
+        { id: "out-0", label: "Y", direction: "output", width },
+        { id: "bout", label: "Bout", direction: "output", width: 1 },
+        { id: "z", label: "Z", direction: "output", width: 1 },
+        { id: "n", label: "N", direction: "output", width: 1 },
+        { id: "v", label: "V", direction: "output", width: 1 },
+      ];
+    case "NEGATOR":
+      return [
+        { id: "in-0", label: "A", direction: "input", width },
+        { id: "out-0", label: "Y", direction: "output", width },
+        { id: "z", label: "Z", direction: "output", width: 1 },
+        { id: "n", label: "N", direction: "output", width: 1 },
+        { id: "v", label: "V", direction: "output", width: 1 },
+      ];
+    case "BITWISE_NOT":
+      return [
+        { id: "in-0", label: "A", direction: "input", width },
+        { id: "out-0", label: "Y", direction: "output", width },
+        { id: "z", label: "Z", direction: "output", width: 1 },
+        { id: "n", label: "N", direction: "output", width: 1 },
+      ];
+    case "BITWISE_AND":
+    case "BITWISE_OR":
+    case "BITWISE_XOR":
+    case "BITWISE_XNOR":
+      return [
+        { id: "in-0", label: "A", direction: "input", width },
+        { id: "in-1", label: "B", direction: "input", width },
+        { id: "out-0", label: "Y", direction: "output", width },
+        { id: "z", label: "Z", direction: "output", width: 1 },
+        { id: "n", label: "N", direction: "output", width: 1 },
+      ];
+    case "SHIFTER":
+      return [
+        { id: "in-0", label: "A", direction: "input", width },
+        { id: "shift", label: "S", direction: "input", width: getShiftAmountWidth(width) },
+        { id: "out-0", label: "Y", direction: "output", width },
+        { id: "cout", label: "Cout", direction: "output", width: 1 },
+        { id: "z", label: "Z", direction: "output", width: 1 },
+        { id: "n", label: "N", direction: "output", width: 1 },
+      ];
+    case "COMPARATOR":
+      return [
+        { id: "in-0", label: "A", direction: "input", width },
+        { id: "in-1", label: "B", direction: "input", width },
+        { id: "eq", label: "EQ", direction: "output", width: 1 },
+        { id: "ltu", label: "LTU", direction: "output", width: 1 },
+        { id: "gtu", label: "GTU", direction: "output", width: 1 },
+        { id: "lts", label: "LTS", direction: "output", width: 1 },
+        { id: "gts", label: "GTS", direction: "output", width: 1 },
+      ];
+    case "TRI_BUFFER":
+      return [
+        { id: "in-0", label: "A", direction: "input", width },
+        { id: "en", label: "EN", direction: "input", width: 1 },
+        { id: "out-0", label: "Y", direction: "output", width },
+      ];
+    case "BUS":
+      return [
+        ...Array.from({ length: getBusDriverCount(node) }, (_, index) => ({
+          id: `d-${index}`,
+          label: `D${index}`,
+          direction: "input" as const,
+          width,
+        })),
+        { id: "out-0", label: "Y", direction: "output", width },
       ];
   }
 };

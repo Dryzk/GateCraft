@@ -3,6 +3,7 @@ import {
   CircuitNode,
   CircuitWire,
   ClockMemory,
+  GateDelayUpdate,
   LogicBit,
   LogicInputVector,
   LogicVector,
@@ -16,6 +17,7 @@ import {
   getPort,
   getPortsForNode,
   getSignalOutputs,
+  isLogicGate,
   normalizeLogicVector,
   vectorOf,
   xVectorOf,
@@ -296,6 +298,7 @@ const evaluateNode = (
   options: Required<Pick<SimulationOptions, "nowMs">> & SimulationOptions,
   nextSequentialState: Record<string, LogicVector>,
   clockValues: ClockMemory,
+  gateDelayUpdates: GateDelayUpdate[],
 ) => {
   if (node.type === "SIGNAL") {
     getSignalOutputs(node).forEach((output, index) => {
@@ -355,7 +358,18 @@ const evaluateNode = (
   const inputs = getPortsForNode(node)
     .filter((port) => port.direction === "input")
     .map((port) => normalizeLogicVector(nodeValues[node.id].inputs[port.id], port.width));
-  nodeValues[node.id].outputs["out-0"] = evaluateGate(node.type, inputs);
+  const idealOutput = evaluateGate(node.type, inputs);
+
+  if (options.gateDelayEnabled && isLogicGate(node.type)) {
+    const delayedOutput = normalizeLogicVector(options.delayedOutputs?.[node.id]?.["out-0"] ?? nodeValues[node.id].outputs["out-0"], idealOutput.length);
+    nodeValues[node.id].outputs["out-0"] = delayedOutput;
+    if (!sameVector(idealOutput, delayedOutput)) {
+      gateDelayUpdates.push({ nodeId: node.id, portId: "out-0", value: idealOutput });
+    }
+    return;
+  }
+
+  nodeValues[node.id].outputs["out-0"] = idealOutput;
 };
 
 export function simulateCircuit(
@@ -409,6 +423,7 @@ export function simulateCircuit(
   const wireValues: Record<string, LogicVector> = {};
   const nextSequentialState: Record<string, LogicVector> = {};
   const clockValues: ClockMemory = {};
+  const gateDelayUpdates: GateDelayUpdate[] = [];
   const evaluationOrder = order.length === nodes.length ? order : nodes.map((node) => node.id);
   const passes = allowCycles && order.length !== nodes.length ? 8 : 1;
 
@@ -419,7 +434,7 @@ export function simulateCircuit(
       if (!node) return;
       applyIncomingWires(nodeId, incoming, nodeValues, wireValues);
       const before = { ...nodeValues[nodeId].outputs };
-      evaluateNode(node, nodeValues, { ...options, nowMs }, nextSequentialState, clockValues);
+      evaluateNode(node, nodeValues, { ...options, nowMs }, nextSequentialState, clockValues, gateDelayUpdates);
       Object.entries(nodeValues[nodeId].outputs).forEach(([portId, value]) => {
         if (!sameVector(before[portId], value)) changed = true;
       });
@@ -471,6 +486,7 @@ export function simulateCircuit(
     },
     nextSequentialState,
     clockValues,
+    gateDelayUpdates,
   };
 }
 

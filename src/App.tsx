@@ -34,6 +34,8 @@ import {
   CircuitWire,
   ClockMemory,
   ComponentType,
+  DelayedOutputState,
+  GateDelayUpdate,
   SequentialState,
   SignalOutputConfig,
   defaultSignalOutput,
@@ -50,6 +52,7 @@ type TemplateData = CustomTemplate & { nodes: CircuitFlowNode[]; edges: CircuitE
 type EditorSnapshot = { nodes: CircuitFlowNode[]; edges: CircuitEdge[] };
 type EditorClipboard = { nodes: CircuitFlowNode[]; edges: CircuitEdge[] };
 type ClockPulseState = Record<string, { startMs: number; periodMs: number }>;
+type PendingGateUpdateState = Record<string, GateDelayUpdate & { commitAt: number }>;
 type PersistedEditorState = {
   version: 1;
   nodes: CircuitFlowNode[];
@@ -87,6 +90,7 @@ const starterNodes: CircuitFlowNode[] = [
 ];
 
 const STORAGE_KEY = "ezmod.editor.v1";
+const MIN_GATE_DELAY_MS = 16;
 
 let nextId = 1;
 
@@ -241,7 +245,7 @@ function loadPersistedEditorState(): PersistedEditorState | undefined {
       leftSidebarWidth: clampSidebarWidth(parsed.leftSidebarWidth, 300),
       rightSidebarWidth: clampSidebarWidth(parsed.rightSidebarWidth, 330),
       gateDelayEnabled: Boolean(parsed.gateDelayEnabled),
-      gateDelayMs: Math.max(0, typeof parsed.gateDelayMs === "number" ? parsed.gateDelayMs : 100),
+      gateDelayMs: Math.max(MIN_GATE_DELAY_MS, typeof parsed.gateDelayMs === "number" ? parsed.gateDelayMs : 100),
     };
   } catch {
     return undefined;
@@ -260,6 +264,18 @@ function savePersistedEditorState(state: PersistedEditorState) {
 function clearPersistedEditorState() {
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(STORAGE_KEY);
+}
+
+function sameGateDelayValue(a: GateDelayUpdate | undefined, b: GateDelayUpdate) {
+  return Boolean(a && a.nodeId === b.nodeId && a.portId === b.portId && formatBitVector(a.value) === formatBitVector(b.value));
+}
+
+function effectiveGateDelayMs(value: number) {
+  return Math.max(MIN_GATE_DELAY_MS, Number.isFinite(value) ? value : 100);
+}
+
+function keepIfEmpty<T extends Record<string, unknown>>(current: T) {
+  return Object.keys(current).length === 0 ? current : ({} as T);
 }
 
 function isInputLike(target: EventTarget | null) {
@@ -287,6 +303,8 @@ function FlowEditor() {
   const [sequentialState, setSequentialState] = useState<SequentialState>({});
   const [clockMemory, setClockMemory] = useState<ClockMemory>({});
   const [clockPulses, setClockPulses] = useState<ClockPulseState>({});
+  const [delayedOutputs, setDelayedOutputs] = useState<DelayedOutputState>({});
+  const [pendingGateUpdates, setPendingGateUpdates] = useState<PendingGateUpdateState>({});
   const [pendingWireBranch, setPendingWireBranch] = useState<PendingWireBranch | undefined>();
   const [branchNotice, setBranchNotice] = useState<string | undefined>();
   const [contextMenu, setContextMenu] = useState<ContextMenuState | undefined>();
@@ -397,11 +415,13 @@ function FlowEditor() {
       simulateCircuit(circuitNodes, circuitWires, {
         nowMs,
         gateDelayEnabled,
+        gateDelayMs,
+        delayedOutputs,
         previousClockValues: clockMemory,
         sequentialState,
         clockPulses,
       }),
-    [circuitNodes, circuitWires, clockMemory, clockPulses, gateDelayEnabled, nowMs, sequentialState],
+    [circuitNodes, circuitWires, clockMemory, clockPulses, delayedOutputs, gateDelayEnabled, gateDelayMs, nowMs, sequentialState],
   );
 
   useEffect(() => {
@@ -414,6 +434,46 @@ function FlowEditor() {
       return JSON.stringify(current) === JSON.stringify(next) ? current : next;
     });
   }, [simulation.clockValues, simulation.nextSequentialState]);
+
+  useEffect(() => {
+    if (!gateDelayEnabled) {
+      setDelayedOutputs(keepIfEmpty);
+      setPendingGateUpdates(keepIfEmpty);
+      return;
+    }
+
+    setPendingGateUpdates((current) => {
+      const next: PendingGateUpdateState = { ...current };
+      simulation.gateDelayUpdates.forEach((update) => {
+        const key = `${update.nodeId}:${update.portId}`;
+        const existing = current[key];
+        next[key] = sameGateDelayValue(existing, update) ? existing! : { ...update, commitAt: nowMs + effectiveGateDelayMs(gateDelayMs) };
+      });
+      return JSON.stringify(current) === JSON.stringify(next) ? current : next;
+    });
+  }, [gateDelayEnabled, gateDelayMs, nowMs, simulation.gateDelayUpdates]);
+
+  useEffect(() => {
+    if (!gateDelayEnabled) return;
+    const dueEntries = Object.entries(pendingGateUpdates).filter(([, update]) => update.commitAt <= nowMs);
+    if (dueEntries.length === 0) return;
+
+    setDelayedOutputs((current) => {
+      const next: DelayedOutputState = { ...current };
+      dueEntries.forEach(([, update]) => {
+        next[update.nodeId] = {
+          ...(next[update.nodeId] ?? {}),
+          [update.portId]: update.value,
+        };
+      });
+      return next;
+    });
+    setPendingGateUpdates((current) => {
+      const next = { ...current };
+      dueEntries.forEach(([key]) => delete next[key]);
+      return next;
+    });
+  }, [gateDelayEnabled, nowMs, pendingGateUpdates]);
 
   const errorNodeIds = useMemo(
     () => new Set([...simulation.errors.cycleNodeIds, ...(simulation.errors.conflictNodeIds ?? [])]),
@@ -902,6 +962,8 @@ function FlowEditor() {
     setSequentialState({});
     setClockMemory({});
     setClockPulses({});
+    setDelayedOutputs({});
+    setPendingGateUpdates({});
     setPendingWireBranch(undefined);
     setBranchNotice(undefined);
     setContextMenu(undefined);
@@ -1002,7 +1064,7 @@ function FlowEditor() {
             step={0.1}
             type="number"
             value={gateDelayMs / 1000}
-            onChange={(event) => setGateDelayMs(Math.max(0, Number(event.target.value) || 0) * 1000)}
+            onChange={(event) => setGateDelayMs(effectiveGateDelayMs((Number(event.target.value) || 0) * 1000))}
           />
           <span>s</span>
           <button type="button" onClick={copySelection} disabled={selectedNodes.length === 0}>

@@ -91,10 +91,18 @@ export type NodeValues = Record<
 
 export type SequentialState = Record<string, LogicInputVector>;
 export type ClockMemory = Record<string, boolean>;
+export type DelayedOutputState = Record<string, Record<string, LogicVector>>;
+export type GateDelayUpdate = {
+  nodeId: string;
+  portId: string;
+  value: LogicVector;
+};
 
 export type SimulationOptions = {
   nowMs?: number;
   gateDelayEnabled?: boolean;
+  gateDelayMs?: number;
+  delayedOutputs?: DelayedOutputState;
   previousClockValues?: ClockMemory;
   sequentialState?: SequentialState;
   clockPulses?: Record<string, { startMs: number; periodMs: number }>;
@@ -113,6 +121,7 @@ export type SimulationResult = {
   };
   nextSequentialState: Record<string, LogicVector>;
   clockValues: ClockMemory;
+  gateDelayUpdates: GateDelayUpdate[];
 };
 
 export const componentLabels: Record<ComponentType, string> = {

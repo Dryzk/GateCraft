@@ -235,6 +235,49 @@ describe("simulateCircuit", () => {
     expect(result.errors.message).toBeUndefined();
   });
 
+  it("holds logic gate output until the delayed value is committed", () => {
+    const notGate: CircuitNode = { id: "not", type: "NOT", position: { x: 100, y: 0 } };
+    const wires: CircuitWire[] = [{ id: "a", fromNodeId: "sig", fromPortId: "out-0", toNodeId: "not", toPortId: "in-0", width: 1 }];
+    const pending = simulateCircuit([signal([[false]]), notGate], wires, {
+      gateDelayEnabled: true,
+      gateDelayMs: 200,
+      delayedOutputs: { not: { "out-0": ["0"] } },
+      nowMs: 0,
+    });
+    expect(pending.nodeValues.not.outputs["out-0"]).toEqual(["0"]);
+    expect(pending.gateDelayUpdates).toEqual([{ nodeId: "not", portId: "out-0", value: ["1"] }]);
+
+    const committed = simulateCircuit([signal([[false]]), notGate], wires, {
+      gateDelayEnabled: true,
+      gateDelayMs: 200,
+      delayedOutputs: { not: { "out-0": ["1"] } },
+      nowMs: 250,
+    });
+    expect(committed.nodeValues.not.outputs["out-0"]).toEqual(["1"]);
+    expect(committed.gateDelayUpdates).toEqual([]);
+  });
+
+  it("requests the next transition for a delayed NOT self-feedback loop", () => {
+    const notGate: CircuitNode = { id: "not", type: "NOT", position: { x: 100, y: 0 } };
+    const wires: CircuitWire[] = [{ id: "loop", fromNodeId: "not", fromPortId: "out-0", toNodeId: "not", toPortId: "in-0", width: 1 }];
+
+    const firstTransition = simulateCircuit([notGate], wires, {
+      gateDelayEnabled: true,
+      delayedOutputs: { not: { "out-0": ["0"] } },
+      nowMs: 0,
+    });
+    expect(firstTransition.nodeValues.not.outputs["out-0"]).toEqual(["0"]);
+    expect(firstTransition.gateDelayUpdates).toEqual([{ nodeId: "not", portId: "out-0", value: ["1"] }]);
+
+    const secondTransition = simulateCircuit([notGate], wires, {
+      gateDelayEnabled: true,
+      delayedOutputs: { not: { "out-0": ["1"] } },
+      nowMs: 250,
+    });
+    expect(secondTransition.nodeValues.not.outputs["out-0"]).toEqual(["1"]);
+    expect(secondTransition.gateDelayUpdates).toContainEqual({ nodeId: "not", portId: "out-0", value: ["0"] });
+  });
+
   it("evaluates ADDER flags", () => {
     const result = simulateCircuit(
       [signal([[true, true, true, true], [false, false, false, true], [true]]), unit("ADDER")],

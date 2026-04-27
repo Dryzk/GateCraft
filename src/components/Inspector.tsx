@@ -25,6 +25,8 @@ type Props = {
   simulation: SimulationResult;
   onSignalOutputsChange: (nodeId: string, outputs: SignalOutputConfig[]) => void;
   onNodeConfigChange: (nodeId: string, config: CircuitNode["config"]) => void;
+  onClockPauseChange: (nodeId: string, paused: boolean, holdValue: boolean) => void;
+  onClockNextCycle: (nodeId: string) => void;
   onAddWireBend: (edge: Edge) => void;
   onStartWireBranch: (edge: Edge, bitIndex?: number) => void;
 };
@@ -48,7 +50,7 @@ const componentHelp: Record<ComponentType, ComponentHelp> = {
     ports: {},
   },
   CLOCK: {
-    summary: "周期性时钟源，输出 0/1 方波；完整周期由属性里的周期 ms 决定。",
+    summary: "周期性时钟源，输出 0/1 方波；完整周期由属性里的周期 ms 决定，也可以暂停并手动推进一个周期。",
     ports: {
       "out-0": "时钟输出。D 触发器和寄存器会在它从 0 变成 1 的上升沿采样输入。",
     },
@@ -67,6 +69,22 @@ const componentHelp: Record<ComponentType, ComponentHelp> = {
       "in-0": "输入 A，1 位。",
       "in-1": "输入 B，1 位。",
       "out-0": "输出 Y，结果为 A OR B。",
+    },
+  },
+  XOR: {
+    summary: "一位异或门。A 和 B 不同时，Y 为 1；相同时，Y 为 0。",
+    ports: {
+      "in-0": "输入 A，1 位。",
+      "in-1": "输入 B，1 位。",
+      "out-0": "输出 Y，结果为 A XOR B。",
+    },
+  },
+  XNOR: {
+    summary: "一位同或门。A 和 B 相同时，Y 为 1；不同时，Y 为 0。",
+    ports: {
+      "in-0": "输入 A，1 位。",
+      "in-1": "输入 B，1 位。",
+      "out-0": "输出 Y，结果为 NOT(A XOR B)。",
     },
   },
   NAND: {
@@ -261,6 +279,8 @@ export function Inspector({
   simulation,
   onSignalOutputsChange,
   onNodeConfigChange,
+  onClockPauseChange,
+  onClockNextCycle,
   onAddWireBend,
   onStartWireBranch,
 }: Props) {
@@ -271,6 +291,7 @@ export function Inspector({
     const signalOutputs = node.config?.outputs?.length ? node.config.outputs : [defaultSignalOutput()];
     const conflictBits = simulation.errors.conflictBits?.[node.id] ?? [];
     const help = componentHelp[node.type as ComponentType];
+    const clockOutput = values.outputs["out-0"]?.[0] === "1";
 
     return (
       <aside className="sidebar inspector">
@@ -335,16 +356,33 @@ export function Inspector({
         ) : null}
 
         {node.type === "CLOCK" ? (
-          <label className="field">
-            <span>周期 ms</span>
-            <input
-              min={100}
-              step={100}
-              type="number"
-              value={node.config?.periodMs ?? 1000}
-              onChange={(event) => onNodeConfigChange(node.id, { ...node.config, periodMs: Math.max(100, Number(event.target.value) || 1000) })}
-            />
-          </label>
+          <>
+            <label className="field">
+              <span>周期 ms</span>
+              <input
+                min={100}
+                step={100}
+                type="number"
+                value={node.config?.periodMs ?? 1000}
+                onChange={(event) => onNodeConfigChange(node.id, { ...node.config, periodMs: Math.max(100, Number(event.target.value) || 1000) })}
+              />
+            </label>
+            <div className="field">
+              <span>当前电平</span>
+              <strong>{clockOutput ? "1" : "0"}</strong>
+            </div>
+            <div className="clock-controls">
+              <button
+                type="button"
+                onClick={() => onClockPauseChange(node.id, !node.config?.clockPaused, clockOutput)}
+              >
+                {node.config?.clockPaused ? "继续运行" : "暂停"}
+              </button>
+              <button type="button" onClick={() => onClockNextCycle(node.id)}>
+                下一周期
+              </button>
+            </div>
+          </>
         ) : null}
 
         {node.type === "DFF" || node.type === "REGISTER" || isArithmeticUnit(node.type as ComponentType) || isBusUnit(node.type as ComponentType) ? (

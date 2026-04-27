@@ -77,6 +77,10 @@ const evaluateGate = (type: CircuitNode["type"], inputs: LogicVector[]): LogicVe
       return boolBit(a && b);
     case "OR":
       return boolBit(a || b);
+    case "XOR":
+      return boolBit(a !== b);
+    case "XNOR":
+      return boolBit(a === b);
     case "NAND":
       return boolBit(!(a && b));
     case "NOR":
@@ -233,6 +237,22 @@ const clockValueAt = (periodMs: number, nowMs: number) => {
   return Math.floor(nowMs / (safePeriod / 2)) % 2 === 1;
 };
 
+const controlledClockValue = (node: CircuitNode, options: Required<Pick<SimulationOptions, "nowMs">> & SimulationOptions) => {
+  const periodMs = Math.max(100, node.config?.periodMs ?? 1000);
+  const pulse = options.clockPulses?.[node.id];
+
+  if (pulse) {
+    const elapsed = options.nowMs - pulse.startMs;
+    const pulsePeriod = Math.max(100, pulse.periodMs || periodMs);
+    if (elapsed >= 0 && elapsed < pulsePeriod) {
+      return elapsed >= pulsePeriod / 2;
+    }
+  }
+
+  if (node.config?.clockPaused) return Boolean(node.config.clockHoldValue);
+  return clockValueAt(periodMs, options.nowMs);
+};
+
 const makeEmptyNodeValues = (nodes: CircuitNode[]): NodeValues => {
   const nodeValues: NodeValues = {};
 
@@ -285,7 +305,7 @@ const evaluateNode = (
   }
 
   if (node.type === "CLOCK") {
-    const value = clockValueAt(node.config?.periodMs ?? 1000, options.nowMs);
+    const value = controlledClockValue(node, options);
     clockValues[node.id] = value;
     nodeValues[node.id].outputs["out-0"] = boolBit(value);
     return;

@@ -14,47 +14,49 @@ const groups: { title: string; items: { type: ComponentType; description: string
   {
     title: "输入源",
     items: [
-      { type: "SIGNAL", description: "可配置多位输入" },
-      { type: "CLOCK", description: "0101 时钟" },
+      { type: "SIGNAL", description: "多位输入" },
+      { type: "CLOCK", description: "可控时钟" },
     ],
   },
   {
     title: "组合逻辑",
     items: [
-      { type: "AND", description: "1 位与门" },
-      { type: "OR", description: "1 位或门" },
-      { type: "NAND", description: "1 位与非" },
-      { type: "NOR", description: "1 位或非" },
-      { type: "NOT", description: "1 位非门" },
+      { type: "AND", description: "与门" },
+      { type: "OR", description: "或门" },
+      { type: "XOR", description: "异或门" },
+      { type: "XNOR", description: "同或门" },
+      { type: "NAND", description: "与非门" },
+      { type: "NOR", description: "或非门" },
+      { type: "NOT", description: "非门" },
     ],
   },
   {
     title: "算术单元",
     items: [
-      { type: "ADDER", description: "多位加法器" },
-      { type: "SUBTRACTOR", description: "多位减法器" },
-      { type: "NEGATOR", description: "二补码取负" },
+      { type: "ADDER", description: "加法器" },
+      { type: "SUBTRACTOR", description: "减法器" },
+      { type: "NEGATOR", description: "取负器" },
       { type: "BITWISE_NOT", description: "按位取反" },
       { type: "BITWISE_AND", description: "按位与" },
       { type: "BITWISE_OR", description: "按位或" },
       { type: "BITWISE_XOR", description: "按位异或" },
       { type: "BITWISE_XNOR", description: "按位同或" },
-      { type: "SHIFTER", description: "多模式移位器" },
-      { type: "COMPARATOR", description: "有符号/无符号比较" },
+      { type: "SHIFTER", description: "移位器" },
+      { type: "COMPARATOR", description: "比较器" },
     ],
   },
   {
     title: "总线",
     items: [
-      { type: "BUS", description: "共享三态总线" },
-      { type: "TRI_BUFFER", description: "三态缓冲器" },
+      { type: "BUS", description: "共享总线" },
+      { type: "TRI_BUFFER", description: "三态缓冲" },
     ],
   },
   {
     title: "时序元件",
     items: [
-      { type: "DFF", description: "上升沿采样" },
-      { type: "REGISTER", description: "多位寄存器" },
+      { type: "DFF", description: "D 触发器" },
+      { type: "REGISTER", description: "寄存器" },
     ],
   },
 ];
@@ -142,13 +144,16 @@ function PartIcon({ type }: { type: ComponentType }) {
       </svg>
     );
   }
-  if (type === "OR" || type === "NOR") {
+  if (type === "OR" || type === "NOR" || type === "XOR" || type === "XNOR") {
+    const inverted = type === "NOR" || type === "XNOR";
+    const exclusive = type === "XOR" || type === "XNOR";
     return (
       <svg viewBox="0 0 42 28" aria-hidden="true">
         <path d="M4 9 H15 M4 19 H15" />
+        {exclusive ? <path d="M10 5 C15 11 15 17 10 23" /> : null}
         <path d="M13 5 C23 7 30 10 36 14 C30 18 23 21 13 23 C18 17 18 11 13 5 Z" />
-        <path d="M36 14 H39" />
-        {type === "NOR" ? <circle cx="34" cy="14" r="2.5" /> : null}
+        <path d={inverted ? "M37 14 H40" : "M36 14 H40"} />
+        {inverted ? <circle cx="34" cy="14" r="2.5" /> : null}
       </svg>
     );
   }
@@ -171,43 +176,48 @@ export function Palette({ customTemplates }: Props) {
         {groups.map((group) => (
           <section className="palette-group" key={group.title}>
             <h2>{group.title}</h2>
-            {group.items.map((item) => (
-              <div
-                className="palette-item"
-                draggable
-                key={item.type}
-                onDragStart={(event) => {
-                  event.dataTransfer.setData("application/ezmod-gate", item.type);
-                  event.dataTransfer.effectAllowed = "move";
-                }}
-              >
-                <span className="part-icon">
-                  <PartIcon type={item.type} />
-                </span>
-                <strong>{componentLabels[item.type]}</strong>
-                <span>{item.description}</span>
-              </div>
-            ))}
+            <div className="palette-grid">
+              {group.items.map((item) => (
+                <div
+                  className="palette-item"
+                  draggable
+                  key={item.type}
+                  title={`${componentLabels[item.type]}：${item.description}`}
+                  onDragStart={(event) => {
+                    event.dataTransfer.setData("application/ezmod-gate", item.type);
+                    event.dataTransfer.effectAllowed = "move";
+                  }}
+                >
+                  <span className="part-icon">
+                    <PartIcon type={item.type} />
+                  </span>
+                  <strong>{componentLabels[item.type]}</strong>
+                  <span>{item.description}</span>
+                </div>
+              ))}
+            </div>
           </section>
         ))}
         {customTemplates.length > 0 ? (
           <section className="palette-group">
             <h2>自定义模组</h2>
-            {customTemplates.map((template) => (
-              <div
-                className="palette-item"
-                draggable
-                key={template.id}
-                onDragStart={(event) => {
-                  event.dataTransfer.setData("application/ezmod-template", template.id);
-                  event.dataTransfer.effectAllowed = "move";
-                }}
-              >
-                <span className="part-icon module-icon">{template.nodeCount}</span>
-                <strong>{template.name}</strong>
-                <span>当前会话内模组</span>
-              </div>
-            ))}
+            <div className="palette-grid">
+              {customTemplates.map((template) => (
+                <div
+                  className="palette-item"
+                  draggable
+                  key={template.id}
+                  onDragStart={(event) => {
+                    event.dataTransfer.setData("application/ezmod-template", template.id);
+                    event.dataTransfer.effectAllowed = "move";
+                  }}
+                >
+                  <span className="part-icon module-icon">{template.nodeCount}</span>
+                  <strong>{template.name}</strong>
+                  <span>当前会话内模组</span>
+                </div>
+              ))}
+            </div>
           </section>
         ) : null}
       </div>

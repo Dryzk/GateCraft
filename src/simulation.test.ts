@@ -54,6 +54,10 @@ describe("simulateCircuit", () => {
     ["AND", [[true], [false]], false],
     ["OR", [[false], [true]], true],
     ["OR", [[false], [false]], false],
+    ["XOR", [[true], [false]], true],
+    ["XOR", [[true], [true]], false],
+    ["XNOR", [[true], [true]], true],
+    ["XNOR", [[true], [false]], false],
     ["NAND", [[true], [true]], false],
     ["NAND", [[true], [false]], true],
     ["NOR", [[false], [false]], true],
@@ -96,6 +100,40 @@ describe("simulateCircuit", () => {
     const clock: CircuitNode = { id: "clk", type: "CLOCK", position: { x: 0, y: 0 }, config: { periodMs: 1000 } };
     expect(simulateCircuit([clock], [], { nowMs: 0 }).nodeValues.clk.outputs["out-0"]).toEqual(["0"]);
     expect(simulateCircuit([clock], [], { nowMs: 500 }).nodeValues.clk.outputs["out-0"]).toEqual(["1"]);
+  });
+
+  it("freezes a paused clock at its held value", () => {
+    const lowClock: CircuitNode = { id: "clk", type: "CLOCK", position: { x: 0, y: 0 }, config: { periodMs: 1000, clockPaused: true, clockHoldValue: false } };
+    const highClock: CircuitNode = { id: "clk", type: "CLOCK", position: { x: 0, y: 0 }, config: { periodMs: 1000, clockPaused: true, clockHoldValue: true } };
+    expect(simulateCircuit([lowClock], [], { nowMs: 500 }).nodeValues.clk.outputs["out-0"]).toEqual(["0"]);
+    expect(simulateCircuit([highClock], [], { nowMs: 0 }).nodeValues.clk.outputs["out-0"]).toEqual(["1"]);
+  });
+
+  it("manual clock pulse creates a rising edge while paused", () => {
+    const clk: CircuitNode = {
+      id: "clk",
+      type: "CLOCK",
+      position: { x: 0, y: 0 },
+      config: { periodMs: 1000, clockPaused: true, clockHoldValue: false },
+    };
+    expect(
+      simulateCircuit([clk], [], {
+        nowMs: 100,
+        clockPulses: { clk: { startMs: 0, periodMs: 1000 } },
+      }).nodeValues.clk.outputs["out-0"],
+    ).toEqual(["0"]);
+    expect(
+      simulateCircuit([clk], [], {
+        nowMs: 600,
+        clockPulses: { clk: { startMs: 0, periodMs: 1000 } },
+      }).nodeValues.clk.outputs["out-0"],
+    ).toEqual(["1"]);
+    expect(
+      simulateCircuit([clk], [], {
+        nowMs: 1200,
+        clockPulses: { clk: { startMs: 0, periodMs: 1000 } },
+      }).nodeValues.clk.outputs["out-0"],
+    ).toEqual(["0"]);
   });
 
   it("samples DFF on a rising clock edge", () => {

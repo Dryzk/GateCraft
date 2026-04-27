@@ -9,6 +9,8 @@ export type ComponentType =
   | "CLOCK"
   | "AND"
   | "OR"
+  | "XOR"
+  | "XNOR"
   | "NAND"
   | "NOR"
   | "NOT"
@@ -49,6 +51,8 @@ export type ShiftMode = "LSL" | "LSR" | "ASR" | "ROL" | "ROR";
 export type CircuitNodeConfig = {
   outputs?: SignalOutputConfig[];
   periodMs?: number;
+  clockPaused?: boolean;
+  clockHoldValue?: boolean;
   width?: number;
   state?: LogicInputVector;
   shiftMode?: ShiftMode;
@@ -91,6 +95,7 @@ export type SimulationOptions = {
   gateDelayEnabled?: boolean;
   previousClockValues?: ClockMemory;
   sequentialState?: SequentialState;
+  clockPulses?: Record<string, { startMs: number; periodMs: number }>;
 };
 
 export type SimulationResult = {
@@ -113,6 +118,8 @@ export const componentLabels: Record<ComponentType, string> = {
   CLOCK: "Clock",
   AND: "AND",
   OR: "OR",
+  XOR: "XOR",
+  XNOR: "XNOR",
   NAND: "NAND",
   NOR: "NOR",
   NOT: "NOT",
@@ -170,7 +177,7 @@ export const defaultSignalOutput = (id = "out-0"): SignalOutputConfig => ({
   value: [false],
 });
 
-export const isLogicGate = (type: ComponentType) => ["AND", "OR", "NAND", "NOR", "NOT"].includes(type);
+export const isLogicGate = (type: ComponentType) => ["AND", "OR", "XOR", "XNOR", "NAND", "NOR", "NOT"].includes(type);
 
 export const arithmeticTypes: ComponentType[] = [
   "ADDER",
@@ -222,6 +229,8 @@ export const getPortsForNode = (node: CircuitNode): PortDefinition[] => {
       ];
     case "AND":
     case "OR":
+    case "XOR":
+    case "XNOR":
     case "NAND":
     case "NOR":
       return [

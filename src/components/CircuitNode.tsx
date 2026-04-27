@@ -43,14 +43,17 @@ function GateShape({ type }: { type: CircuitNodeModel["type"] }) {
     );
   }
 
-  if (type === "OR" || type === "NOR") {
+  if (type === "OR" || type === "NOR" || type === "XOR" || type === "XNOR") {
+    const inverted = type === "NOR" || type === "XNOR";
+    const exclusive = type === "XOR" || type === "XNOR";
     return (
       <svg className="gate-svg" viewBox="0 0 150 92" aria-hidden="true">
         <line x1="0" y1="30" x2="42" y2="30" />
         <line x1="0" y1="60" x2="42" y2="60" />
+        {exclusive ? <path d="M25 16 C39 34 39 58 25 76" /> : null}
         <path d="M35 16 C58 22 82 28 108 45 C82 62 58 70 35 76 C49 58 49 34 35 16 Z" />
-        <line x1={type === "NOR" ? "119" : "111"} y1="45" x2="150" y2="45" />
-        {type === "NOR" ? <circle cx="113" cy="45" r="6" /> : null}
+        <line x1={inverted ? "119" : "111"} y1="45" x2="150" y2="45" />
+        {inverted ? <circle cx="113" cy="45" r="6" /> : null}
       </svg>
     );
   }

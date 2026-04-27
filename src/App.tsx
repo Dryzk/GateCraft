@@ -17,7 +17,7 @@
   useReactFlow,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { DragEvent, MouseEvent as ReactMouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DragEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CircuitNode } from "./components/CircuitNode";
 import { EditableWireEdge, WireBend, WireEdgeData } from "./components/EditableWireEdge";
 import { Inspector } from "./components/Inspector";
@@ -49,6 +49,7 @@ type CircuitEdge = Edge<WireEdgeData>;
 type TemplateData = CustomTemplate & { nodes: CircuitFlowNode[]; edges: CircuitEdge[] };
 type EditorSnapshot = { nodes: CircuitFlowNode[]; edges: CircuitEdge[] };
 type EditorClipboard = { nodes: CircuitFlowNode[]; edges: CircuitEdge[] };
+type ClockPulseState = Record<string, { startMs: number; periodMs: number }>;
 type ContextMenuState =
   | { kind: "pane"; x: number; y: number; flowPosition: { x: number; y: number } }
   | { kind: "node"; x: number; y: number; nodeId: string }
@@ -197,11 +198,14 @@ function FlowEditor() {
   const [nodes, setNodes] = useNodesState<CircuitFlowNode>(starterNodes);
   const [edges, setEdges] = useEdgesState<CircuitEdge>([]);
   const [customTemplates, setCustomTemplates] = useState<TemplateData[]>([]);
+  const [leftSidebarWidth, setLeftSidebarWidth] = useState(300);
+  const [rightSidebarWidth, setRightSidebarWidth] = useState(330);
   const [gateDelayEnabled, setGateDelayEnabled] = useState(false);
   const [gateDelayMs, setGateDelayMs] = useState(100);
   const [nowMs, setNowMs] = useState(Date.now());
   const [sequentialState, setSequentialState] = useState<SequentialState>({});
   const [clockMemory, setClockMemory] = useState<ClockMemory>({});
+  const [clockPulses, setClockPulses] = useState<ClockPulseState>({});
   const [pendingWireBranch, setPendingWireBranch] = useState<PendingWireBranch | undefined>();
   const [branchNotice, setBranchNotice] = useState<string | undefined>();
   const [contextMenu, setContextMenu] = useState<ContextMenuState | undefined>();
@@ -210,6 +214,28 @@ function FlowEditor() {
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
   const { screenToFlowPosition } = useReactFlow();
+
+  const startSidebarResize = useCallback((side: "left" | "right", startEvent: ReactPointerEvent<HTMLDivElement>) => {
+    startEvent.preventDefault();
+    const startX = startEvent.clientX;
+    const startWidth = side === "left" ? leftSidebarWidth : rightSidebarWidth;
+
+    const onPointerMove = (event: PointerEvent) => {
+      const delta = event.clientX - startX;
+      const nextWidth = side === "left" ? startWidth + delta : startWidth - delta;
+      const clamped = Math.max(220, Math.min(520, nextWidth));
+      if (side === "left") setLeftSidebarWidth(clamped);
+      else setRightSidebarWidth(clamped);
+    };
+
+    const onPointerUp = () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+  }, [leftSidebarWidth, rightSidebarWidth]);
 
   useEffect(() => {
     nodesRef.current = nodes;
@@ -233,9 +259,19 @@ function FlowEditor() {
   }, [setEdges, setNodes]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNowMs(Date.now()), 100);
+    const timer = window.setInterval(() => setNowMs(Date.now()), 50);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (Object.keys(clockPulses).length === 0) return;
+    setClockPulses((current) => {
+      const active = Object.fromEntries(
+        Object.entries(current).filter(([, pulse]) => nowMs - pulse.startMs < Math.max(100, pulse.periodMs || 1000)),
+      ) as ClockPulseState;
+      return Object.keys(active).length === Object.keys(current).length ? current : active;
+    });
+  }, [clockPulses, nowMs]);
 
   const onNodesChange = useCallback(
     (changes: NodeChange<CircuitFlowNode>[]) => {
@@ -263,8 +299,9 @@ function FlowEditor() {
         gateDelayEnabled,
         previousClockValues: clockMemory,
         sequentialState,
+        clockPulses,
       }),
-    [circuitNodes, circuitWires, clockMemory, gateDelayEnabled, nowMs, sequentialState],
+    [circuitNodes, circuitWires, clockMemory, clockPulses, gateDelayEnabled, nowMs, sequentialState],
   );
 
   useEffect(() => {
@@ -609,6 +646,68 @@ function FlowEditor() {
     [circuitNodes, pushHistory, setEdges, setNodes],
   );
 
+  const onClockPauseChange = useCallback(
+    (nodeId: string, paused: boolean, holdValue: boolean) => {
+      const node = nodesRef.current.find((item) => item.id === nodeId);
+      if (!node || node.data.type !== "CLOCK") return;
+      pushHistory();
+      setNodes((currentNodes) =>
+        currentNodes.map((currentNode) =>
+          currentNode.id === nodeId
+            ? {
+                ...currentNode,
+                data: {
+                  ...currentNode.data,
+                  config: {
+                    ...currentNode.data.config,
+                    clockPaused: paused,
+                    clockHoldValue: paused ? holdValue : undefined,
+                  },
+                },
+              }
+            : currentNode,
+        ),
+      );
+      if (!paused) {
+        setClockPulses((current) => {
+          const next = { ...current };
+          delete next[nodeId];
+          return next;
+        });
+      }
+    },
+    [pushHistory, setNodes],
+  );
+
+  const onClockNextCycle = useCallback(
+    (nodeId: string) => {
+      const node = nodesRef.current.find((item) => item.id === nodeId);
+      if (!node || node.data.type !== "CLOCK") return;
+      const periodMs = Math.max(100, node.data.config?.periodMs ?? 1000);
+      pushHistory();
+      setNodes((currentNodes) =>
+        currentNodes.map((currentNode) =>
+          currentNode.id === nodeId
+            ? {
+                ...currentNode,
+                data: {
+                  ...currentNode.data,
+                  config: {
+                    ...currentNode.data.config,
+                    clockPaused: true,
+                    clockHoldValue: false,
+                  },
+                },
+              }
+            : currentNode,
+        ),
+      );
+      setClockPulses((current) => ({ ...current, [nodeId]: { startMs: Date.now(), periodMs } }));
+      setNowMs(Date.now());
+    },
+    [pushHistory, setNodes],
+  );
+
   const onStartWireBranch = useCallback((edge: Edge, bitIndex?: number) => {
     setPendingWireBranch({ edge: edge as CircuitEdge, bitIndex });
     setBranchNotice(undefined);
@@ -731,8 +830,17 @@ function FlowEditor() {
   const contextEdge = contextMenu?.kind === "edge" ? edges.find((edge) => edge.id === contextMenu.edgeId) : undefined;
 
   return (
-    <div className="app-shell">
+    <div
+      className="app-shell"
+      style={{ gridTemplateColumns: `${leftSidebarWidth}px 7px minmax(0, 1fr) 7px ${rightSidebarWidth}px` }}
+    >
       <Palette customTemplates={customTemplates} />
+      <div
+        className="sidebar-resizer sidebar-resizer-left"
+        role="separator"
+        aria-label="调整左侧栏宽度"
+        onPointerDown={(event) => startSidebarResize("left", event)}
+      />
       <main className="canvas-area" onClick={() => setContextMenu(undefined)}>
         <div className="top-toolbar">
           <label>
@@ -849,12 +957,20 @@ function FlowEditor() {
           </div>
         ) : null}
       </main>
+      <div
+        className="sidebar-resizer sidebar-resizer-right"
+        role="separator"
+        aria-label="调整右侧栏宽度"
+        onPointerDown={(event) => startSidebarResize("right", event)}
+      />
       <Inspector
         selectedNode={selectedNode}
         selectedEdge={selectedEdge}
         simulation={simulation}
         onSignalOutputsChange={onSignalOutputsChange}
         onNodeConfigChange={onNodeConfigChange}
+        onClockPauseChange={onClockPauseChange}
+        onClockNextCycle={onClockNextCycle}
         onAddWireBend={onAddWireBend}
         onStartWireBranch={onStartWireBranch}
       />

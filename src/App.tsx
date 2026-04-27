@@ -50,6 +50,16 @@ type TemplateData = CustomTemplate & { nodes: CircuitFlowNode[]; edges: CircuitE
 type EditorSnapshot = { nodes: CircuitFlowNode[]; edges: CircuitEdge[] };
 type EditorClipboard = { nodes: CircuitFlowNode[]; edges: CircuitEdge[] };
 type ClockPulseState = Record<string, { startMs: number; periodMs: number }>;
+type PersistedEditorState = {
+  version: 1;
+  nodes: CircuitFlowNode[];
+  edges: CircuitEdge[];
+  customTemplates: TemplateData[];
+  leftSidebarWidth: number;
+  rightSidebarWidth: number;
+  gateDelayEnabled: boolean;
+  gateDelayMs: number;
+};
 type ContextMenuState =
   | { kind: "pane"; x: number; y: number; flowPosition: { x: number; y: number } }
   | { kind: "node"; x: number; y: number; nodeId: string }
@@ -75,6 +85,8 @@ const starterNodes: CircuitFlowNode[] = [
     data: { id: "and-1", type: "AND", position: { x: 380, y: 130 } },
   },
 ];
+
+const STORAGE_KEY = "ezmod.editor.v1";
 
 let nextId = 1;
 
@@ -113,13 +125,14 @@ function makeNode(type: ComponentType, position: { x: number; y: number }): Circ
       id,
       type,
       position,
+      rotation: 0,
       config: defaultConfigFor(type),
     },
   };
 }
 
 function toCircuitNodes(nodes: CircuitFlowNode[]): CircuitNodeModel[] {
-  return nodes.map((node) => ({ ...node.data, position: node.position }));
+  return nodes.map((node) => ({ ...node.data, position: node.position, rotation: node.data.rotation ?? 0 }));
 }
 
 function toCircuitWires(edges: CircuitEdge[]): CircuitWire[] {
@@ -170,6 +183,7 @@ function cloneNodes(nodes: CircuitFlowNode[]) {
     data: {
       ...node.data,
       position: { ...node.data.position },
+      rotation: node.data.rotation ?? 0,
       config: node.data.config ? structuredClone(node.data.config) : undefined,
     },
   }));
@@ -180,6 +194,71 @@ function cloneEdges(edges: CircuitEdge[]) {
     ...edge,
     data: edge.data ? structuredClone(edge.data) : undefined,
   }));
+}
+
+function sanitizeNodes(nodes: CircuitFlowNode[]) {
+  return cloneNodes(nodes).map((node) => ({
+    ...node,
+    selected: false,
+    dragging: false,
+    data: {
+      ...node.data,
+      position: node.position,
+      rotation: node.data.rotation ?? 0,
+    },
+  }));
+}
+
+function sanitizeEdges(edges: CircuitEdge[]) {
+  return cloneEdges(edges).map((edge) => ({ ...edge, selected: false }));
+}
+
+function sanitizeTemplates(templates: TemplateData[]) {
+  return templates.map((template) => ({
+    ...template,
+    nodes: sanitizeNodes(template.nodes),
+    edges: sanitizeEdges(template.edges),
+  }));
+}
+
+function clampSidebarWidth(value: unknown, fallback: number) {
+  return Math.max(220, Math.min(520, typeof value === "number" ? value : fallback));
+}
+
+function loadPersistedEditorState(): PersistedEditorState | undefined {
+  if (typeof window === "undefined") return undefined;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as Partial<PersistedEditorState>;
+    if (parsed.version !== 1 || !Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges)) return undefined;
+    return {
+      version: 1,
+      nodes: sanitizeNodes(parsed.nodes),
+      edges: sanitizeEdges(parsed.edges),
+      customTemplates: sanitizeTemplates(Array.isArray(parsed.customTemplates) ? parsed.customTemplates : []),
+      leftSidebarWidth: clampSidebarWidth(parsed.leftSidebarWidth, 300),
+      rightSidebarWidth: clampSidebarWidth(parsed.rightSidebarWidth, 330),
+      gateDelayEnabled: Boolean(parsed.gateDelayEnabled),
+      gateDelayMs: Math.max(0, typeof parsed.gateDelayMs === "number" ? parsed.gateDelayMs : 100),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+function savePersistedEditorState(state: PersistedEditorState) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // localStorage may be unavailable or full; editing should keep working.
+  }
+}
+
+function clearPersistedEditorState() {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(STORAGE_KEY);
 }
 
 function isInputLike(target: EventTarget | null) {
@@ -195,13 +274,14 @@ function shouldRecordEdgeChanges(changes: EdgeChange<CircuitEdge>[]) {
 }
 
 function FlowEditor() {
-  const [nodes, setNodes] = useNodesState<CircuitFlowNode>(starterNodes);
-  const [edges, setEdges] = useEdgesState<CircuitEdge>([]);
-  const [customTemplates, setCustomTemplates] = useState<TemplateData[]>([]);
-  const [leftSidebarWidth, setLeftSidebarWidth] = useState(300);
-  const [rightSidebarWidth, setRightSidebarWidth] = useState(330);
-  const [gateDelayEnabled, setGateDelayEnabled] = useState(false);
-  const [gateDelayMs, setGateDelayMs] = useState(100);
+  const initialEditorState = useMemo(() => loadPersistedEditorState(), []);
+  const [nodes, setNodes] = useNodesState<CircuitFlowNode>(initialEditorState?.nodes ?? starterNodes);
+  const [edges, setEdges] = useEdgesState<CircuitEdge>(initialEditorState?.edges ?? []);
+  const [customTemplates, setCustomTemplates] = useState<TemplateData[]>(initialEditorState?.customTemplates ?? []);
+  const [leftSidebarWidth, setLeftSidebarWidth] = useState(initialEditorState?.leftSidebarWidth ?? 300);
+  const [rightSidebarWidth, setRightSidebarWidth] = useState(initialEditorState?.rightSidebarWidth ?? 330);
+  const [gateDelayEnabled, setGateDelayEnabled] = useState(initialEditorState?.gateDelayEnabled ?? false);
+  const [gateDelayMs, setGateDelayMs] = useState(initialEditorState?.gateDelayMs ?? 100);
   const [nowMs, setNowMs] = useState(Date.now());
   const [sequentialState, setSequentialState] = useState<SequentialState>({});
   const [clockMemory, setClockMemory] = useState<ClockMemory>({});
@@ -211,6 +291,7 @@ function FlowEditor() {
   const [contextMenu, setContextMenu] = useState<ContextMenuState | undefined>();
   const historyRef = useRef<EditorSnapshot[]>([]);
   const clipboardRef = useRef<EditorClipboard | undefined>(undefined);
+  const skipNextPersistRef = useRef(false);
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
   const { screenToFlowPosition } = useReactFlow();
@@ -244,6 +325,24 @@ function FlowEditor() {
   useEffect(() => {
     edgesRef.current = edges;
   }, [edges]);
+
+  useEffect(() => {
+    if (skipNextPersistRef.current) {
+      skipNextPersistRef.current = false;
+      clearPersistedEditorState();
+      return;
+    }
+    savePersistedEditorState({
+      version: 1,
+      nodes: sanitizeNodes(nodes),
+      edges: sanitizeEdges(edges),
+      customTemplates: sanitizeTemplates(customTemplates),
+      leftSidebarWidth,
+      rightSidebarWidth,
+      gateDelayEnabled,
+      gateDelayMs,
+    });
+  }, [customTemplates, edges, gateDelayEnabled, gateDelayMs, leftSidebarWidth, nodes, rightSidebarWidth]);
 
   const pushHistory = useCallback(() => {
     historyRef.current = [...historyRef.current.slice(-79), { nodes: cloneNodes(nodesRef.current), edges: cloneEdges(edgesRef.current) }];
@@ -359,7 +458,7 @@ function FlowEditor() {
           id,
           selected: true,
           position: nextPosition,
-          data: { ...node.data, id, position: nextPosition },
+          data: { ...node.data, id, position: nextPosition, rotation: node.data.rotation ?? 0 },
         };
       });
       const newEdges = clipboard.edges
@@ -565,7 +664,7 @@ function FlowEditor() {
           id,
           selected: false,
           position: { x: position.x + node.position.x - minX, y: position.y + node.position.y - minY },
-          data: { ...node.data, id, position: { x: position.x + node.position.x - minX, y: position.y + node.position.y - minY } },
+          data: { ...node.data, id, position: { x: position.x + node.position.x - minX, y: position.y + node.position.y - minY }, rotation: node.data.rotation ?? 0 },
         };
       });
       const newEdges = template.edges
@@ -644,6 +743,38 @@ function FlowEditor() {
       );
     },
     [circuitNodes, pushHistory, setEdges, setNodes],
+  );
+
+  const onNodeRotationChange = useCallback(
+    (nodeId: string, rotation: NonNullable<CircuitNodeModel["rotation"]>) => {
+      pushHistory();
+      setNodes((currentNodes) =>
+        currentNodes.map((node) =>
+          node.id === nodeId
+            ? {
+                ...node,
+                data: {
+                  ...node.data,
+                  rotation,
+                },
+              }
+            : node,
+        ),
+      );
+      setContextMenu(undefined);
+    },
+    [pushHistory, setNodes],
+  );
+
+  const rotateNodeClockwise = useCallback(
+    (nodeId: string) => {
+      const node = nodesRef.current.find((item) => item.id === nodeId);
+      if (!node) return;
+      const current = node.data.rotation ?? 0;
+      const next = ((current + 90) % 360) as NonNullable<CircuitNodeModel["rotation"]>;
+      onNodeRotationChange(nodeId, next);
+    },
+    [onNodeRotationChange],
   );
 
   const onClockPauseChange = useCallback(
@@ -757,6 +888,24 @@ function FlowEditor() {
     setContextMenu(undefined);
   }, [pushHistory, setEdges, setNodes]);
 
+  const clearPage = useCallback(() => {
+    const confirmed = window.confirm("确定要清空当前画布并删除浏览器缓存吗？此操作不可撤销。");
+    if (!confirmed) return;
+    skipNextPersistRef.current = true;
+    clearPersistedEditorState();
+    historyRef.current = [];
+    clipboardRef.current = undefined;
+    setNodes([]);
+    setEdges([]);
+    setCustomTemplates([]);
+    setSequentialState({});
+    setClockMemory({});
+    setClockPulses({});
+    setPendingWireBranch(undefined);
+    setBranchNotice(undefined);
+    setContextMenu(undefined);
+  }, [setEdges, setNodes]);
+
   const selectNodeOnly = useCallback(
     (nodeId: string) => {
       setNodes((current) => current.map((node) => ({ ...node, selected: node.id === nodeId })));
@@ -861,6 +1010,9 @@ function FlowEditor() {
           <button type="button" onClick={addSelectionAsTemplate} disabled={selectedNodes.length === 0}>
             加入自定义模组
           </button>
+          <button type="button" className="danger-button" onClick={clearPage}>
+            清空画布
+          </button>
           {pendingWireBranch ? (
             <>
               <span className="branch-status">
@@ -933,6 +1085,9 @@ function FlowEditor() {
                 <button type="button" onClick={copySelection}>
                   复制一份
                 </button>
+                <button type="button" onClick={() => rotateNodeClockwise(contextMenu.nodeId)}>
+                  顺时针旋转 90°
+                </button>
                 <button type="button" onClick={addSelectionAsTemplate} disabled={selectedNodes.length === 0}>
                   加入自定义模组
                 </button>
@@ -969,6 +1124,7 @@ function FlowEditor() {
         simulation={simulation}
         onSignalOutputsChange={onSignalOutputsChange}
         onNodeConfigChange={onNodeConfigChange}
+        onNodeRotationChange={onNodeRotationChange}
         onClockPauseChange={onClockPauseChange}
         onClockNextCycle={onClockNextCycle}
         onAddWireBend={onAddWireBend}

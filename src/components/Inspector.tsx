@@ -25,6 +25,7 @@ type Props = {
   simulation: SimulationResult;
   onSignalOutputsChange: (nodeId: string, outputs: SignalOutputConfig[]) => void;
   onNodeConfigChange: (nodeId: string, config: CircuitNode["config"]) => void;
+  onNodeRotationChange: (nodeId: string, rotation: NonNullable<CircuitNode["rotation"]>) => void;
   onClockPauseChange: (nodeId: string, paused: boolean, holdValue: boolean) => void;
   onClockNextCycle: (nodeId: string) => void;
   onAddWireBend: (edge: Edge) => void;
@@ -279,6 +280,7 @@ export function Inspector({
   simulation,
   onSignalOutputsChange,
   onNodeConfigChange,
+  onNodeRotationChange,
   onClockPauseChange,
   onClockNextCycle,
   onAddWireBend,
@@ -300,18 +302,30 @@ export function Inspector({
           <span>类型</span>
           <strong>{componentLabels[node.type as ComponentType]}</strong>
         </div>
+        <label className="field">
+          <span>旋转</span>
+          <select
+            value={node.rotation ?? 0}
+            onChange={(event) => onNodeRotationChange(node.id, Number(event.target.value) as NonNullable<CircuitNode["rotation"]>)}
+          >
+            <option value={0}>0°</option>
+            <option value={90}>90°</option>
+            <option value={180}>180°</option>
+            <option value={270}>270°</option>
+          </select>
+        </label>
 
         {node.type === "SIGNAL" ? (
           <>
             <label className="field">
               <span>输出端口数</span>
               <input
-                max={8}
+                max={64}
                 min={1}
                 type="number"
                 value={signalOutputs.length}
                 onChange={(event) => {
-                  const count = Math.max(1, Math.min(8, Number(event.target.value) || 1));
+                  const count = Math.max(1, Math.min(64, Number(event.target.value) || 1));
                   const next = Array.from({ length: count }, (_, index) => {
                     return signalOutputs[index] ?? defaultSignalOutput(`out-${index}`);
                   }).map((output, index) => ({ ...output, id: `out-${index}` }));

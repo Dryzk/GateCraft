@@ -1,4 +1,5 @@
-import { Handle, Node, NodeProps, Position } from "@xyflow/react";
+import { Handle, Node, NodeProps, Position, useUpdateNodeInternals } from "@xyflow/react";
+import { useEffect } from "react";
 import {
   CircuitNode as CircuitNodeModel,
   LogicVector,
@@ -24,10 +25,55 @@ type CircuitNodeData = CircuitNodeModel & {
 
 type CircuitFlowNode = Node<CircuitNodeData, "circuit">;
 
-const pinTop = (index: number, count: number) => {
-  if (count === 1) return 80;
-  if (count === 2) return 64 + index * 30;
-  return 42 + index * 26;
+const PIN_GAP = 36;
+const PIN_TOP_PADDING = 54;
+const PIN_BOTTOM_PADDING = 38;
+const BASE_NODE_HEIGHT = 132;
+const NODE_WIDTH = 190;
+const WIDE_NODE_WIDTH = 220;
+
+type PortSide = "left" | "right" | "top" | "bottom";
+
+const nodeHeightForPorts = (count: number) => Math.max(BASE_NODE_HEIGHT, PIN_TOP_PADDING + Math.max(0, count - 1) * PIN_GAP + PIN_BOTTOM_PADDING);
+
+const pinTop = (index: number, count: number, nodeHeight: number) => {
+  if (count <= 1) return nodeHeight / 2;
+  const span = (count - 1) * PIN_GAP;
+  return (nodeHeight - span) / 2 + index * PIN_GAP;
+};
+
+const pinAxisPosition = (index: number, count: number, size: number) => {
+  if (count <= 1) return size / 2;
+  const span = (count - 1) * PIN_GAP;
+  return (size - span) / 2 + index * PIN_GAP;
+};
+
+const sideForPort = (direction: PortDefinition["direction"], rotation: NonNullable<CircuitNodeModel["rotation"]>): PortSide => {
+  const inputSideByRotation: Record<NonNullable<CircuitNodeModel["rotation"]>, PortSide> = {
+    0: "left",
+    90: "top",
+    180: "right",
+    270: "bottom",
+  };
+  const outputSideByRotation: Record<NonNullable<CircuitNodeModel["rotation"]>, PortSide> = {
+    0: "right",
+    90: "bottom",
+    180: "left",
+    270: "top",
+  };
+  return direction === "input" ? inputSideByRotation[rotation] : outputSideByRotation[rotation];
+};
+
+const handlePositionForSide = (side: PortSide) => {
+  if (side === "left") return Position.Left;
+  if (side === "right") return Position.Right;
+  if (side === "top") return Position.Top;
+  return Position.Bottom;
+};
+
+const pinStyleForSide = (side: PortSide, index: number, count: number, nodeWidth: number, nodeHeight: number) => {
+  if (side === "left" || side === "right") return { top: `${pinTop(index, count, nodeHeight) - 13}px` };
+  return { left: `${pinAxisPosition(index, count, nodeWidth) - 61}px` };
 };
 
 function GateShape({ type }: { type: CircuitNodeModel["type"] }) {
@@ -111,38 +157,57 @@ function NodeBody({ node }: { node: CircuitNodeData }) {
 }
 
 function pendingTitle(port: PortDefinition, compatibility: PortCompatibility) {
-  if (compatibility === "compatible") return "点击接入这一路输入";
+  if (compatibility === "compatible") return "点击接入这一输入端口";
   if (compatibility === "wrong-direction") return "分叉线应接到输入端口，输出端口不能作为目标";
-  if (compatibility === "blocked") return port.direction === "input" ? "位宽不匹配，或该输入端口已连接" : "该端口不能作为分叉目标";
+  if (compatibility === "blocked") return port.direction === "input" ? "位宽不匹配，或该输入端口已经连接" : "该端口不能作为分叉目标";
   return undefined;
 }
 
 export function CircuitNode({ data, selected }: NodeProps<CircuitFlowNode>) {
   const node = data;
+  const updateNodeInternals = useUpdateNodeInternals();
   const ports = getPortsForNode(node);
   const inputs = ports.filter((port) => port.direction === "input");
   const outputs = ports.filter((port) => port.direction === "output");
-  const tall = Math.max(inputs.length, outputs.length) > 2;
+  const maxPortCount = Math.max(inputs.length, outputs.length);
+  const inputSide = sideForPort("input", node.rotation ?? 0);
+  const outputSide = sideForPort("output", node.rotation ?? 0);
+  const hasVerticalPorts = inputSide === "top" || inputSide === "bottom" || outputSide === "top" || outputSide === "bottom";
+  const baseWidth = isArithmeticUnit(node.type) || isBusUnit(node.type) ? WIDE_NODE_WIDTH : NODE_WIDTH;
+  const baseHeight = isArithmeticUnit(node.type) || isBusUnit(node.type) ? 176 : BASE_NODE_HEIGHT;
+  const nodeWidth = hasVerticalPorts ? Math.max(baseWidth, nodeHeightForPorts(maxPortCount)) : baseWidth;
+  const nodeHeight = hasVerticalPorts ? baseHeight : nodeHeightForPorts(maxPortCount);
+  const tall = maxPortCount > 2;
   const bodyClass = isLogicGate(node.type) ? "gate-node" : isArithmeticUnit(node.type) || isBusUnit(node.type) ? "arithmetic-node" : "block-node";
+  const rotation = node.rotation ?? 0;
+
+  useEffect(() => {
+    updateNodeInternals(node.id);
+    const frame = window.requestAnimationFrame(() => updateNodeInternals(node.id));
+    return () => window.cancelAnimationFrame(frame);
+  }, [maxPortCount, node.id, nodeHeight, rotation, updateNodeInternals]);
 
   return (
-    <div className={`circuit-node ${bodyClass} ${tall ? "tall-node" : ""} ${selected ? "selected" : ""} ${node.hasError ? "error" : ""}`}>
+    <div
+      className={`circuit-node ${bodyClass} rotation-${rotation} ${tall ? "tall-node" : ""} ${selected ? "selected" : ""} ${node.hasError ? "error" : ""}`}
+      style={{ width: `${nodeWidth}px`, minHeight: `${nodeHeight}px` }}
+    >
       <div className="symbol-label">{componentLabels[node.type]}</div>
       <NodeBody node={node} />
       {inputs.map((port, index) => {
         const compatibility = node.getPendingPortCompatibility?.(node.id, port.id) ?? "idle";
         return (
           <div
-            className={`pin-value input-value pending-${compatibility}`}
+            className={`pin-value input-value side-${inputSide} pending-${compatibility}`}
             key={port.id}
             onClick={(event) => {
               event.stopPropagation();
               node.onPortClick?.(node.id, port.id);
             }}
             title={pendingTitle(port, compatibility)}
-            style={{ top: `${pinTop(index, inputs.length) - 11}px` }}
+            style={pinStyleForSide(inputSide, index, inputs.length, nodeWidth, nodeHeight)}
           >
-            <Handle className="port-handle input" id={port.id} type="target" position={Position.Left} style={{ top: "11px" }} />
+            <Handle className="port-handle input" id={port.id} type="target" position={handlePositionForSide(inputSide)} />
             <div className="pin-meta">
               <span className="pin-label">{port.label}</span>
               <strong>{formatBitVector(node.inputValues[port.id], port.width)}</strong>
@@ -155,7 +220,7 @@ export function CircuitNode({ data, selected }: NodeProps<CircuitFlowNode>) {
         const compatibility = node.getPendingPortCompatibility?.(node.id, port.id) ?? "idle";
         return (
           <div
-            className={`pin-value output-value pending-${compatibility}`}
+            className={`pin-value output-value side-${outputSide} pending-${compatibility}`}
             key={port.id}
             onClick={(event) => {
               if (!node.pendingWireTarget) return;
@@ -163,9 +228,9 @@ export function CircuitNode({ data, selected }: NodeProps<CircuitFlowNode>) {
               node.onPortClick?.(node.id, port.id);
             }}
             title={pendingTitle(port, compatibility)}
-            style={{ top: `${pinTop(index, outputs.length) - 11}px` }}
+            style={pinStyleForSide(outputSide, index, outputs.length, nodeWidth, nodeHeight)}
           >
-            <Handle className="port-handle output" id={port.id} type="source" position={Position.Right} style={{ top: "11px" }} />
+            <Handle className="port-handle output" id={port.id} type="source" position={handlePositionForSide(outputSide)} />
             <div className="pin-meta">
               <strong>{formatBitVector(node.outputValues[port.id], port.width)}</strong>
               <span className="pin-label">{port.label}</span>

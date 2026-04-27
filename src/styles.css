@@ -224,6 +224,17 @@ select {
   opacity: 0.45;
 }
 
+.top-toolbar .danger-button {
+  border-color: #fecaca;
+  background: #fff1f1;
+  color: #b91c1c;
+}
+
+.top-toolbar .danger-button:hover {
+  border-color: #ef4444;
+  background: #fee2e2;
+}
+
 .branch-status {
   border-radius: 999px;
   background: #e8f1ff;
@@ -359,6 +370,34 @@ select {
   background: #ffffff;
   box-shadow: 0 8px 22px rgba(31, 45, 71, 0.12);
   overflow: visible;
+  transform-origin: center;
+  transition:
+    width 0.12s ease,
+    min-height 0.12s ease;
+}
+
+.circuit-node.rotation-90 .symbol-label,
+.circuit-node.rotation-90 .pin-meta,
+.circuit-node.rotation-90 .gate-canvas,
+.circuit-node.rotation-90 .block-symbol,
+.circuit-node.rotation-90 .alu-symbol,
+.circuit-node.rotation-90 .bus-symbol,
+.circuit-node.rotation-90 .tri-symbol {
+  transform: rotate(90deg);
+}
+
+.circuit-node.rotation-270 .symbol-label,
+.circuit-node.rotation-270 .pin-meta,
+.circuit-node.rotation-270 .gate-canvas,
+.circuit-node.rotation-270 .block-symbol,
+.circuit-node.rotation-270 .alu-symbol,
+.circuit-node.rotation-270 .bus-symbol,
+.circuit-node.rotation-270 .tri-symbol {
+  transform: rotate(270deg);
+}
+
+.circuit-node.rotation-180 .gate-canvas {
+  transform: rotate(180deg);
 }
 
 .circuit-node.selected {
@@ -371,26 +410,14 @@ select {
   box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.16);
 }
 
-.gate-node {
-  width: 190px;
-  height: 128px;
-  padding-top: 28px;
-}
-
-.block-node {
-  width: 190px;
-  height: 130px;
-  padding-top: 28px;
-}
-
+.gate-node,
+.block-node,
 .arithmetic-node {
-  width: 220px;
-  height: 176px;
   padding-top: 28px;
 }
 
 .tall-node {
-  height: 190px;
+  min-height: 190px;
 }
 
 .symbol-label {
@@ -521,24 +548,44 @@ select {
   display: flex;
   align-items: center;
   width: 122px;
-  height: 34px;
-  pointer-events: none;
+  height: 36px;
+  pointer-events: auto;
 }
 
 .input-value {
-  left: -124px;
-  justify-content: flex-end;
-  padding-right: 32px;
   text-align: right;
-  pointer-events: auto;
   cursor: pointer;
 }
 
 .output-value {
+  text-align: left;
+  cursor: crosshair;
+}
+
+.side-left {
+  left: -124px;
+  justify-content: flex-end;
+  padding-right: 32px;
+}
+
+.side-right {
   right: -124px;
   justify-content: flex-start;
   padding-left: 32px;
-  text-align: left;
+}
+
+.side-top {
+  top: -42px;
+  justify-content: center;
+  padding-bottom: 24px;
+  text-align: center;
+}
+
+.side-bottom {
+  bottom: -42px;
+  justify-content: center;
+  padding-top: 24px;
+  text-align: center;
 }
 
 .pin-meta {
@@ -560,11 +607,15 @@ select {
   pointer-events: none;
 }
 
-.input-value .pin-meta {
+.side-left .pin-meta,
+.input-value.side-right .pin-meta {
   justify-content: end;
 }
 
-.output-value .pin-meta {
+.side-right .pin-meta,
+.output-value.side-left .pin-meta,
+.side-top .pin-meta,
+.side-bottom .pin-meta {
   justify-content: start;
 }
 
@@ -590,28 +641,46 @@ select {
 }
 
 .port-handle {
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
   border: 0;
   background: transparent;
   pointer-events: auto;
-  z-index: 4;
+  z-index: 8;
 }
 
-.input-value .port-handle {
+.side-left .port-handle {
   right: 0 !important;
   left: auto !important;
+  top: 13px !important;
+  bottom: auto !important;
 }
 
-.output-value .port-handle {
+.side-right .port-handle {
   left: 0 !important;
+  right: auto !important;
+  top: 13px !important;
+  bottom: auto !important;
+}
+
+.side-top .port-handle {
+  top: auto !important;
+  bottom: 0 !important;
+  left: 61px !important;
+  right: auto !important;
+}
+
+.side-bottom .port-handle {
+  top: 0 !important;
+  bottom: auto !important;
+  left: 61px !important;
   right: auto !important;
 }
 
 .port-handle::after {
   position: absolute;
-  top: 5px;
-  left: 5px;
+  top: 6px;
+  left: 6px;
   width: 12px;
   height: 12px;
   border: 2px solid #ffffff;

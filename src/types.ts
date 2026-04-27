@@ -63,6 +63,7 @@ export type CircuitNode = {
   id: string;
   type: ComponentType;
   position: { x: number; y: number };
+  rotation?: 0 | 90 | 180 | 270;
   config?: CircuitNodeConfig;
 };
 
